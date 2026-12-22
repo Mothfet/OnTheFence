@@ -4,12 +4,19 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.DirectionalBlock;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+
+import java.util.HashMap;
+import java.util.Map;
 
 public class HalfFenceBlock extends FenceBlock {
     private final Block baseFence;
@@ -38,6 +45,52 @@ public class HalfFenceBlock extends FenceBlock {
         }
         return super.makeShapes(nodeWidth, extensionWidth, 8.0F, 0.0F, 8.0F);
     }
+
+    // connecting to other blocks
+
+    private static final Map<Direction, VoxelShape> RAIL_SHAPES = Map.of(
+            Direction.NORTH, Block.box(7, 14, 15, 9, 7, 16),
+            Direction.SOUTH, Block.box(7, 4, 0, 9, 7, 1),
+            Direction.WEST, Block.box(15, 4, 7, 16, 7, 9),
+            Direction.EAST, Block.box(0, 4, 7, 1, 7, 9));
+
+    @Override
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
+        BlockState state = super.getStateForPlacement(context);
+        if (state == null) return null;
+        BlockGetter level = context.getLevel();
+        BlockPos pos = context.getClickedPos();
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            BlockPos neighbourPos = pos.relative(direction);
+            state = withRailConnection(state, level, neighbourPos, level.getBlockState(neighbourPos), direction);
+        }
+        return state;
+    }
+
+    @Override
+    public BlockState updateShape(BlockState state, Direction direction, BlockState neighbour,
+                                  LevelAccessor level, BlockPos pos, BlockPos neighbourPos) {
+        state = super.updateShape(state, direction, neighbour, level, pos, neighbourPos);
+        if (direction.getAxis().isHorizontal()) {
+            state = withRailConnection(state, level, neighbourPos, neighbour, direction);
+        }
+        return state;
+    }
+
+    private BlockState withRailConnection(BlockState state, BlockGetter level, BlockPos neighbourPos, BlockState neighbour, Direction direction) {
+        BooleanProperty side = PROPERTY_BY_DIRECTION.get(direction);
+        if (!state.getValue(side) && !isExceptionForConnection(neighbour) && railLandsOnSolid(level, neighbourPos, neighbour, direction)) {
+            return state.setValue(side, true);
+        }
+        return state;
+    }
+
+    private static boolean railLandsOnSolid(BlockGetter level, BlockPos neighbourPos, BlockState neighbour, Direction direction) {
+        VoxelShape shape = neighbour.getCollisionShape(level, neighbourPos);
+        return !shape.isEmpty() && !Shapes.joinIsNotEmpty(RAIL_SHAPES.get(direction), shape, BooleanOp.ONLY_FIRST);
+    }
+
+
 
     // inherit flammability
     @Override
