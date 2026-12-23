@@ -37,7 +37,7 @@ public class HalfFenceBlock extends FenceBlock {
     public static float[] halfHeights(float nodeHeight, float extensionBottom) {
         if (nodeHeight == 24.0F) return new float[]{16.0F, 0.0F, 16.0F};
         if (extensionBottom == 6.0F) return new float[]{8.0F, 4.0F, 7.0F};
-        return new float[]{0.8F, 0.0F, 8.0F};
+        return new float[]{8.0F, 0.0F, 8.0F};
     }
 
     @Override

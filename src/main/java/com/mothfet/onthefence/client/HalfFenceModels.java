@@ -25,7 +25,7 @@ public class HalfFenceModels {
     public static void onModifyBakingResult(ModelEvent.ModifyBakingResult event) {
         Map<ResourceLocation, BakedModel> models = event.getModels();
         BakedModel missing = models.get(ModelBakery.MISSING_MODEL_LOCATION);
-        boolean diagonalFences = ModList.get().isLoaded("diagonalfence");
+        boolean diagonalFences = ModList.get().isLoaded("diagonalfences");
         int built = 0;
 
         for (Map.Entry<ResourceLocation, HalfFenceBlock> entry : OTFBlocks.getHalfFences().entrySet()) {
