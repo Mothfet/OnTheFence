@@ -25,6 +25,3 @@ public abstract class FenceBlockMixin {
         }
     }
 }
-
-
-// todo: add lower half slab connection ??

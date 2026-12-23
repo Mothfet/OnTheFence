@@ -24,12 +24,12 @@ public class GeneratedPack implements PackResources {
     public GeneratedPack(String id, PackType type) {
         this.id = id;
         this.type = type;
-        this.files = type == PackType.CLIENT_RESOURCES ? HalfFenceContent.clientFiles() : HalfFenceContent.serverFiles();
+        this.files = type == PackType.CLIENT_RESOURCES ? HalfFenceContent.getClientFiles() : HalfFenceContent.getServerFiles();
     }
 
     @Nullable
     @Override
-    public IoSupplier<InputStream> getRootResources(String... elements) {
+    public IoSupplier<InputStream> getRootResource(String... elements) {
         return null;
     }
 
@@ -38,7 +38,7 @@ public class GeneratedPack implements PackResources {
     public IoSupplier<InputStream> getResource(PackType packType, ResourceLocation location) {
         if (packType != type) return null;
         byte[] data = files.get(location);
-        return data == null ? null : new ByteArrayInputStream(data);
+        return data == null ? null : () -> new ByteArrayInputStream(data);
     }
 
     @Override
@@ -84,5 +84,6 @@ public class GeneratedPack implements PackResources {
     }
 
     @Override
-    public void close() {}
+    public void close() {
+    }
 }

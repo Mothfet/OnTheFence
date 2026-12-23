@@ -2,6 +2,7 @@ package com.mothfet.onthefence.registry;
 
 import com.mothfet.onthefence.OnTheFence;
 import com.mothfet.onthefence.block.HalfFenceBlock;
+import com.mothfet.onthefence.compat.DiagonalFencesCompat;
 import com.mothfet.onthefence.item.HalfFenceItem;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -15,9 +16,14 @@ import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.fml.ModContainer;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.ModLoadingContext;
-import net.minecraftforge.registries.*;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.IForgeRegistry;
+import net.minecraftforge.registries.RegisterEvent;
 
-import java.util.*;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 public class OTFBlocks {
     private static final Map<ResourceLocation, HalfFenceBlock> HALF_FENCES = new LinkedHashMap<>();
@@ -56,6 +62,8 @@ public class OTFBlocks {
                 .filter(entry -> isTarget(entry.getValue()))
                 .toList();
 
+        boolean diagonalFences = ModList.get().isLoaded("diagonalfences");
+
         ModContainer ourMod = ModList.get().getModContainerById(OnTheFence.MODID).orElseThrow();
         ModLoadingContext.get().setActiveContainer(ourMod);
         try {
@@ -63,6 +71,9 @@ public class OTFBlocks {
                 Block fence = entry.getValue();
                 ResourceLocation id = halfFenceId(entry.getKey().location());
                 HalfFenceBlock halfFence = new HalfFenceBlock(fence, BlockBehaviour.Properties.copy(fence));
+                if (diagonalFences) {
+                    DiagonalFencesCompat.useHalfFenceFactory(id);
+                }
                 registry.register(id, halfFence);
                 HALF_FENCES.put(id, halfFence);
             }

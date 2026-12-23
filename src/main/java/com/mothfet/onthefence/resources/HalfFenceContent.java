@@ -20,7 +20,8 @@ public final class HalfFenceContent {
     private static Map<ResourceLocation, byte[]> clientFiles;
     private static Map<ResourceLocation, byte[]> serverFiles;
 
-    private HalfFenceContent() {}
+    private HalfFenceContent() {
+    }
 
     public static synchronized Map<ResourceLocation, byte[]> getClientFiles() {
         if (clientFiles == null) clientFiles = buildClientFiles();
@@ -43,14 +44,14 @@ public final class HalfFenceContent {
         OTFBlocks.getHalfFences().forEach((id, halfFence) -> {
             ResourceLocation fenceId = ForgeRegistries.BLOCKS.getKey(halfFence.getBaseFence());
             String path = id.getPath();
-            string fenceModel = fenceId.getNamespace() + ":block/" + fenceId.getPath();
-            string ourModel = OnTheFence.MODID + ":block/" + path;
+            String fenceModel = fenceId.getNamespace() + ":block/" + fenceId.getPath();
+            String ourModel = OnTheFence.MODID + ":block/" + path;
 
             put(files, "blockstates/" + path + ".json", blockstate(ourModel));
             put(files, "models/block/" + path + "_post.json", childModel(fenceModel + "_post", postTemplate));
             put(files, "models/block/" + path + "_side.json", childModel(fenceModel + "_side", sideTemplate));
             put(files, "models/block/" + path + "_inventory.json", childModel(fenceModel + "_inventory", inventoryTemplate));
-            put(files, "models/item/" + path + ".json", "{ \"parent\": \"0.0000.  " + ourModel + "_inventory\" }");
+            put(files, "models/item/" + path + ".json", "{ \"parent\": \"" + ourModel + "_inventory\" }");
         });
         return files;
     }

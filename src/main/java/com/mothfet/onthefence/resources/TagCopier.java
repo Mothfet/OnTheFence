@@ -10,7 +10,8 @@ import java.util.*;
 import java.util.function.Function;
 
 public final class TagCopier {
-    private TagCopier() {}
+    private TagCopier() {
+    }
 
     public static <T> void copy(Map<ResourceLocation, Collection<T>> tags,
                                 Function<ResourceLocation, Optional<? extends T>> lookup, boolean items) {

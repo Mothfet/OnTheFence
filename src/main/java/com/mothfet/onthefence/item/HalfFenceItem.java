@@ -10,18 +10,20 @@ import org.jetbrains.annotations.Nullable;
 
 
 public class HalfFenceItem extends BlockItem {
+    private final HalfFenceBlock halfFence;
+
     public HalfFenceItem(HalfFenceBlock block, Properties properties) {
         super(block, properties);
+        this.halfFence = block;
     }
 
     @Override
-    public Component getName(ItemStack stack) {
-        return this.getBlock().getName();
+    public Component getName(ItemStack itemStack) {
+        return halfFence.getName();
     }
 
     @Override
-    public int getBurnTime(ItemStack stack, @Nullable RecipeType<?> recipeType) {
-        HalfFenceBlock block = (HalfFenceBlock)this.getBlock();
-        return ForgeHooks.getBurnTime(new ItemStack(block.getBaseFence()), recipeType) / 2;
+    public int getBurnTime(ItemStack itemStack, @Nullable RecipeType<?> recipeType) {
+        return ForgeHooks.getBurnTime(new ItemStack(halfFence.getBaseFence()), recipeType) / 2;
     }
 }

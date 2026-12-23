@@ -63,19 +63,30 @@ minecraft {
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 repositories {
+    maven {
+        url "https://cursemaven.com"
+        content { includeGroup "curse.maven" }
+    }
+    flatDir {
+        dir 'libs'
+    }
 }
 
 dependencies {
 
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
-
+    implementation fg.deobf("curse.maven:puzzles-lib-495476:6387081")
+    implementation fg.deobf("curse.maven:diagonal-fences-458048:5918173")
+    // Diagonal Fences' bundled API (only needed to compile; Diagonal Fences brings its own copy at runtime)
+    compileOnly fg.deobf("blank:diagonalblocks-forge:8.0.6")
 }
 
 mixin {
 
     add sourceSets.main, 'onthefence.refmap.json'
-    config 'onthefence.mixin.json'
+    config 'onthefence.mixins.json'
+    config 'onthefence.compat.mixins.json'
 
 }
 

@@ -18,8 +18,12 @@ import java.util.function.Function;
 
 @Mixin(TagLoader.class)
 public abstract class TagLoaderMixin<T> {
-    @Shadow @Final private Function<ResourceLocation, Optional<? extends T>> idToValue;
-    @Shadow @Final private String directory;
+    @Shadow
+    @Final
+    private Function<ResourceLocation, Optional<? extends T>> idToValue;
+    @Shadow
+    @Final
+    private String directory;
 
     @Inject(method = "build(Ljava/util/Map;)Ljava/util/Map;", at = @At("RETURN"))
     private void onthefence$copyFenceTags(Map<ResourceLocation, List<TagLoader.EntryWithSource>> builders,

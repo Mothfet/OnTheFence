@@ -15,7 +15,6 @@ import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-import java.util.HashMap;
 import java.util.Map;
 
 public class HalfFenceBlock extends FenceBlock {
@@ -35,19 +34,19 @@ public class HalfFenceBlock extends FenceBlock {
         return Component.translatable("block.onthefence.half_fence", baseFence.getName());
     }
 
+    public static float[] halfHeights(float nodeHeight, float extensionBottom) {
+        if (nodeHeight == 24.0F) return new float[]{16.0F, 0.0F, 16.0F};
+        if (extensionBottom == 6.0F) return new float[]{8.0F, 4.0F, 7.0F};
+        return new float[]{0.8F, 0.0F, 8.0F};
+    }
+
     @Override
     protected VoxelShape[] makeShapes(float nodeWidth, float extensionWidth, float nodeHeight, float extensionBottom, float extensionHeight) {
-        if (nodeHeight == 24.0F) {
-            return super.makeShapes(nodeWidth, extensionWidth, 16.0F, 0.0F, 16.0F);
-        }
-        if (extensionBottom == 6.0F) {
-            return super.makeShapes(nodeWidth, extensionWidth, 8.0F, 4.0F, 7.0F);
-        }
-        return super.makeShapes(nodeWidth, extensionWidth, 8.0F, 0.0F, 8.0F);
+        float[] h = halfHeights(nodeHeight, extensionBottom);
+        return super.makeShapes(nodeWidth, extensionWidth, h[0], h[1], h[2]);
     }
 
     // connecting to other blocks
-
     private static final Map<Direction, VoxelShape> RAIL_SHAPES = Map.of(
             Direction.NORTH, Block.box(7, 4, 15, 9, 7, 16),
             Direction.SOUTH, Block.box(7, 4, 0, 9, 7, 1),
@@ -57,9 +56,10 @@ public class HalfFenceBlock extends FenceBlock {
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         BlockState state = super.getStateForPlacement(context);
-        if (state == null) return null;
-        BlockGetter level = context.getLevel();
-        BlockPos pos = context.getClickedPos();
+        return state == null ? null : withRailConnections(state, context.getLevel(), context.getClickedPos());
+    }
+
+    public static BlockState withRailConnections(BlockState state, BlockGetter level, BlockPos pos) {
         for (Direction direction : Direction.Plane.HORIZONTAL) {
             BlockPos neighbourPos = pos.relative(direction);
             state = withRailConnection(state, level, neighbourPos, level.getBlockState(neighbourPos), direction);
@@ -67,17 +67,7 @@ public class HalfFenceBlock extends FenceBlock {
         return state;
     }
 
-    @Override
-    public BlockState updateShape(BlockState state, Direction direction, BlockState neighbour,
-                                  LevelAccessor level, BlockPos pos, BlockPos neighbourPos) {
-        state = super.updateShape(state, direction, neighbour, level, pos, neighbourPos);
-        if (direction.getAxis().isHorizontal()) {
-            state = withRailConnection(state, level, neighbourPos, neighbour, direction);
-        }
-        return state;
-    }
-
-    private BlockState withRailConnection(BlockState state, BlockGetter level, BlockPos neighbourPos, BlockState neighbour, Direction direction) {
+    public static BlockState withRailConnection(BlockState state, BlockGetter level, BlockPos neighbourPos, BlockState neighbour, Direction direction) {
         BooleanProperty side = PROPERTY_BY_DIRECTION.get(direction);
         if (!state.getValue(side) && !isExceptionForConnection(neighbour) && railLandsOnSolid(level, neighbourPos, neighbour, direction)) {
             return state.setValue(side, true);
@@ -90,7 +80,15 @@ public class HalfFenceBlock extends FenceBlock {
         return !shape.isEmpty() && !Shapes.joinIsNotEmpty(RAIL_SHAPES.get(direction), shape, BooleanOp.ONLY_FIRST);
     }
 
-
+    @Override
+    public BlockState updateShape(BlockState state, Direction direction, BlockState neighbour,
+                                  LevelAccessor level, BlockPos pos, BlockPos neighbourPos) {
+        state = super.updateShape(state, direction, neighbour, level, pos, neighbourPos);
+        if (direction.getAxis().isHorizontal()) {
+            state = withRailConnection(state, level, neighbourPos, neighbour, direction);
+        }
+        return state;
+    }
 
     // inherit flammability
     @Override
