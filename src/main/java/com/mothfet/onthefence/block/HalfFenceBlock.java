@@ -49,7 +49,7 @@ public class HalfFenceBlock extends FenceBlock {
     // connecting to other blocks
 
     private static final Map<Direction, VoxelShape> RAIL_SHAPES = Map.of(
-            Direction.NORTH, Block.box(7, 14, 15, 9, 7, 16),
+            Direction.NORTH, Block.box(7, 4, 15, 9, 7, 16),
             Direction.SOUTH, Block.box(7, 4, 0, 9, 7, 1),
             Direction.WEST, Block.box(15, 4, 7, 16, 7, 9),
             Direction.EAST, Block.box(0, 4, 7, 1, 7, 9));

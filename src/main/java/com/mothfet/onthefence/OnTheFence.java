@@ -2,6 +2,7 @@ package com.mothfet.onthefence;
 
 import com.mojang.logging.LogUtils;
 import com.mothfet.onthefence.registry.OTFBlocks;
+import com.mothfet.onthefence.resources.OTFPacks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.food.FoodProperties;
@@ -39,9 +40,8 @@ public class OnTheFence {
     public OnTheFence() {
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
 
-        OTFBlocks.BLOCKS.register(modEventBus);
-        OTFBlocks.ITEMS.register(modEventBus);
-
+        modEventBus.addListener(OTFBlocks::onRegister);
         modEventBus.addListener(OTFBlocks::addToCreativeTab);
+        modEventBus.addListener(OTFPacks::onAddPackFinders);
     }
 }
