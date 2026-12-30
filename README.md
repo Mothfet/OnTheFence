@@ -11,9 +11,10 @@ Half fences can also be placed on their own, and will attach to both themselves 
 Leads attach at the correct position; no floating.
 
 
-Recipe:
+Recipes:
 
 1 fence makes 2 half fences; shapeless recipe.
+2 half fences make 1 full fence; one on top of the other.
 
 
 Compatibility:
