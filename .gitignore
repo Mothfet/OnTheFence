@@ -6,7 +6,6 @@
 
 # Gradle build folder
 build
-libs/
 
 # IntelliJ
 out/
