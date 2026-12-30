@@ -121,6 +121,21 @@ public final class HalfFenceContent {
                           "result": { "item": "%s", "count": 2 }
                         }
                         """.formatted(fenceItem, id));
+
+                // 2 half fences -> 1 fence (one on top of the other)
+                put(files, "recipes/" + path + "_to_fence.json", """
+                          {
+                          "type": "minecraft:crafting_shaped",
+                          "category": "building",
+                          "group": "onthefence:fence_from_half",
+                          "pattern": [
+                            "H",
+                            "H"
+                          ],
+                          "key": { "H": { "item": "%s" } },
+                          "result": { "item": "%s", "count": 1 }
+                        }
+                        """.formatted(id, fenceItem));
             }
         });
         return files;
