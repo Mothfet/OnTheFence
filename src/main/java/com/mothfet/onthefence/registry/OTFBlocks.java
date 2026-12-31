@@ -2,17 +2,23 @@ package com.mothfet.onthefence.registry;
 
 import com.mothfet.onthefence.OnTheFence;
 import com.mothfet.onthefence.block.HalfFenceBlock;
+import com.mothfet.onthefence.block.WideGateBlock;
 import com.mothfet.onthefence.compat.DiagonalFencesCompat;
 import com.mothfet.onthefence.item.HalfFenceItem;
+import com.mothfet.onthefence.item.WideGateItem;
+import com.mothfet.onthefence.mixin.FenceGateBlockAccessor;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.FenceBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
-import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
+import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.material.PushReaction;
 import net.minecraftforge.fml.ModContainer;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.ModLoadingContext;
@@ -27,12 +33,20 @@ import java.util.Map;
 
 public class OTFBlocks {
     private static final Map<ResourceLocation, HalfFenceBlock> HALF_FENCES = new LinkedHashMap<>();
+    private static final Map<ResourceLocation, WideGateBlock> WIDE_GATES = new LinkedHashMap<>();
 
+    private static final int[] WIDE_GATE_WIDTHS = {2};
     private static boolean blockRegistrationStarted = false;
     private static boolean halfFencesRegistered = false;
 
+
     public static Map<ResourceLocation, HalfFenceBlock> getHalfFences() {
         return Collections.unmodifiableMap(HALF_FENCES);
+    }
+
+
+    public static Map<ResourceLocation, WideGateBlock> getWideGates() {
+        return Collections.unmodifiableMap(WIDE_GATES);
     }
 
     public static boolean isTarget(Block block) {
@@ -45,15 +59,31 @@ public class OTFBlocks {
         return new ResourceLocation(OnTheFence.MODID, fenceId.getNamespace() + "/" + fenceId.getPath());
     }
 
-    // my turn biotch
+
+    public static boolean isGateTarget(Block block) {
+        return block instanceof FenceGateBlock
+                && !(block instanceof WideGateBlock)
+                && block.getStateDefinition().getProperties().size() == 4;
+    }
+
+    public static ResourceLocation wideGateId(ResourceLocation gateId, int width) {
+        return new ResourceLocation(OnTheFence.MODID, gateId.getNamespace() + "/" + gateId.getPath() + "_wide_" + width);
+    }
+
+    // my turn biotch (item registration)
     public static void onRegister(RegisterEvent event) {
         if (event.getRegistryKey().equals(Registries.BLOCK)) {
             blockRegistrationStarted = true;
         }
-        event.register(ForgeRegistries.Keys.ITEMS, helper ->
-                HALF_FENCES.forEach((id, block) -> helper.register(id, new HalfFenceItem(block, new Item.Properties()))));
+        event.register(ForgeRegistries.Keys.ITEMS, helper -> {
+                    HALF_FENCES.forEach((id, block) -> helper.register(id, new HalfFenceItem(block, new Item.Properties())));
+                    WIDE_GATES.forEach((id, block) -> helper.register(id, new WideGateItem(block, new Item.Properties())));
+                });
     }
 
+
+
+    // half fence registration
     public static void registerHalfFences(IForgeRegistry<Block> registry) {
         if (!blockRegistrationStarted || halfFencesRegistered) return;
         halfFencesRegistered = true;
@@ -77,15 +107,43 @@ public class OTFBlocks {
                 registry.register(id, halfFence);
                 HALF_FENCES.put(id, halfFence);
             }
+            registerWideGates(registry);
         } finally {
             ModLoadingContext.get().setActiveContainer(null);
         }
         OnTheFence.LOGGER.info("Made {} half fences", HALF_FENCES.size());
     }
 
-    public static void addToCreativeTab(BuildCreativeModeTabContentsEvent event) {
-        if (event.getTabKey() == CreativeModeTabs.BUILDING_BLOCKS) {
-            HALF_FENCES.values().forEach(event::accept);
+    // wide gate registration
+    private static void registerWideGates(IForgeRegistry<Block> registry) {
+        List<Map.Entry<ResourceKey<Block>, Block>> gates = registry.getEntries().stream()
+                .filter(entry -> isGateTarget(entry.getValue()))
+                .toList();
+
+        for (Map.Entry<ResourceKey<Block>, Block> entry : gates) {
+            Block gate = entry.getValue();
+            FenceGateBlockAccessor sounds = (FenceGateBlockAccessor) gate;
+            for (int width : WIDE_GATE_WIDTHS) {
+                ResourceLocation id = wideGateId(entry.getKey().location(), width);
+                WideGateBlock wideGate = new WideGateBlock(gate, width,
+                        BlockBehaviour.Properties.copy(gate).pushReaction(PushReaction.BLOCK),
+                        sounds.onthefence$getOpenSound(), sounds.onthefence$getCloseSound());
+                registry.register(id, wideGate);
+                WIDE_GATES.put(id, wideGate);
+            }
         }
+
+        // metal gate: stone brick posts, iron frame
+        for (int width : WIDE_GATE_WIDTHS) {
+            ResourceLocation id = new ResourceLocation(OnTheFence.MODID, "metal_gate_wide_" + width);
+            WideGateBlock metalGate = new WideGateBlock(null, width, BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL).forceSolidOn().requiresCorrectToolForDrops()
+                    .strength(5.0F, 6.0F).sound(SoundType.METAL).pushReaction(PushReaction.BLOCK),
+                    SoundEvents.IRON_TRAPDOOR_OPEN, SoundEvents.IRON_TRAPDOOR_CLOSE);
+            registry.register(id, metalGate);
+            WIDE_GATES.put(id, metalGate);
+        }
+        OnTheFence.LOGGER.info("Made {} wide gates", WIDE_GATES.size());
     }
+
 }

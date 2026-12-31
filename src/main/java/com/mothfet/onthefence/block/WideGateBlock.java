@@ -30,7 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class WideGateBlock extends FenceGateBlock {
-    public static final IntegerProperty PART = IntegerProperty.create("part", 0, 2);
+    public static final IntegerProperty PART = IntegerProperty.create("part", 0, 1);
     public static final EnumProperty<GateStyle> STYLE = EnumProperty.create("style", GateStyle.class);
 
     @Nullable
