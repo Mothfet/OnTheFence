@@ -116,7 +116,7 @@ public class OTFBlocks {
                 FenceGateBlockAccessor sounds = (FenceGateBlockAccessor) gate;
                 ResourceLocation id = swingGateId(entry.getKey().location());
                 SwingGateBlock swingGate = new SwingGateBlock(gate,
-                        BlockBehaviour.Properties.copy(gate).pushReaction(PushReaction.BLOCK),
+                        BlockBehaviour.Properties.copy(gate).pushReaction(PushReaction.BLOCK).dynamicShape(),
                         sounds.onthefence$getOpenSound(), sounds.onthefence$getCloseSound());
                 registry.register(id, swingGate);
                 SWING_GATES.put(id, swingGate);
@@ -137,7 +137,7 @@ public class OTFBlocks {
     private static void registerMetalGate(IForgeRegistry<Block> registry, ResourceLocation id, String metal, MapColor color, float strength) {
         SwingGateBlock gate = new SwingGateBlock(metal,
                 BlockBehaviour.Properties.of().mapColor(color).forceSolidOn().requiresCorrectToolForDrops()
-                        .strength(strength, 6.0F).sound(SoundType.METAL).pushReaction(PushReaction.BLOCK),
+                        .strength(strength, 6.0F).sound(SoundType.METAL).pushReaction(PushReaction.BLOCK).dynamicShape(),
                 SoundEvents.IRON_TRAPDOOR_OPEN, SoundEvents.IRON_TRAPDOOR_CLOSE);
         registry.register(id, gate);
         SWING_GATES.put(id, gate);

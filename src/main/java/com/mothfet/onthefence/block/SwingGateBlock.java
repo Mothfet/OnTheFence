@@ -24,6 +24,8 @@ import net.minecraft.world.level.block.state.properties.*;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
@@ -235,9 +237,16 @@ public class SwingGateBlock extends FenceGateBlock {
         Direction facing = state.getValue(FACING);
         Direction out = back ? facing.getOpposite() : facing;
         Direction along = along(state);
-        for (int part = 0; part <= 1; part++) {
-            for (int distance = 1; distance <= 2; distance++) {
-                BlockPos lower = origin.relative(along, part).relative(out, distance);
+        SwingGateLayout layout = SwingGateLayout.at(level, along, origin);
+
+        int firstColumn = Math.floorDiv((int) Math.floor(layout.leafStart()), 16);
+        int lastColumn = Math.floorDiv((int) Math.ceil(layout.leafEnd()) - 1, 16);
+        // open, the leaf reaches leafLength - 10 px past the gate's own block
+        int rows = Math.max(1, (int) Math.ceil((layout.leafLength() - 10) / 16.0));
+
+        for (int column = firstColumn; column <= lastColumn; column++) {
+            for (int row = 1; row <= rows; row++) {
+                BlockPos lower = origin.relative(along, column).relative(out, row);
                 if (blocksSwing(level, lower, false) || blocksSwing(level, lower.above(), true)) return false;
             }
         }
@@ -248,6 +257,71 @@ public class SwingGateBlock extends FenceGateBlock {
         VoxelShape shape = level.getBlockState(pos).getCollisionShape(level, pos);
         if (shape.isEmpty()) return false;
         return !upper || shape.min(Direction.Axis.Y) < 0.5;
+    }
+
+    // -- shapes --
+    @Override
+    public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return gateShape(state, level, pos, 24);
+    }
+
+    @Override
+    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return gateShape(state, level, pos, 17);
+    }
+
+    @Override
+    public VoxelShape getOcclusionShape(BlockState state, BlockGetter level, BlockPos pos) {
+        return Shapes.empty();
+    }
+
+    private static VoxelShape gateShape(BlockState state, BlockGetter level, BlockPos pos, double leafTop) {
+        SwingGateLayout layout = SwingGateLayout.of(level, state, pos);
+        double start = layout.leafStart();
+        double length = layout.leafLength();
+
+        VoxelShape shape = Shapes.empty();
+        if (layout.hingePost()) shape = Shapes.or(shape, toBlock(state, 0, 4, 6, 10, 0, 24));
+        if (layout.latchPost()) shape = Shapes.or(shape, toBlock(state, 28, 32, 6, 10, 0, 24));
+
+        if (!state.getValue(OPEN)) {
+            shape = Shapes.or(shape, toBlock(state, start, layout.leafEnd(), 6, 10, 0, leafTop));
+        } else if (state.getValue(SWUNG_BACK)) {
+            shape = Shapes.or(shape, toBlock(state, start, start + 4, 10 - length, 10, 0, leafTop));
+        } else {
+            shape = Shapes.or(shape, toBlock(state, start, start + 4, 6, 6 + length, 0, leafTop));
+        }
+        return shape;
+    }
+
+    private static VoxelShape toBlock(BlockState state, double u0, double u1, double f0, double f1, double y0, double y1) {
+        int part = state.getValue(PART);
+        boolean upper = state.getValue(HALF) == DoubleBlockHalf.UPPER;
+        double bottom = upper ? 16 : 0;
+
+        u0 = Math.max(u0, part == 0 ? -16 : 16);
+        u1 = Math.min(u1, part == 0 ? 16 : 48);
+        y0 = Math.max(y0, bottom);
+        y1 = Math.min(y1, bottom + 16);
+        if (u0 >= u1 || y0 >= y1) return Shapes.empty();
+
+        u0 -= part * 16;
+        u1 -= part * 16;
+        y0 -= bottom;
+        y1 -= bottom;
+
+        Direction along = along(state);
+        Direction facing = state.getValue(FACING);
+        boolean alongPositive = along.getAxisDirection() == Direction.AxisDirection.POSITIVE;
+        boolean facingPositive = facing.getAxisDirection() == Direction.AxisDirection.POSITIVE;
+        double a0 = alongPositive ? u0 : 16 - u1;
+        double a1 = alongPositive ? u1 : 16 - u0;
+        double c0 = facingPositive ? f0 : 16 - f1;
+        double c1 = facingPositive ? f1 : 16 - f0;
+
+        return along.getAxis() == Direction.Axis.X
+                ? Block.box(a0, y0, c0, a1, y1, c1)
+                : Block.box(c0, y0, a0, c1, y1, a1);
     }
 
     // this gate is on FIIIRRREEEE
