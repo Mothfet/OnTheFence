@@ -2,6 +2,7 @@ package com.mothfet.onthefence;
 
 import com.mojang.logging.LogUtils;
 import com.mothfet.onthefence.client.HalfFenceModels;
+import com.mothfet.onthefence.client.SwingGateModels;
 import com.mothfet.onthefence.registry.OTFBlocks;
 import com.mothfet.onthefence.registry.OTFCreativeTab;
 import com.mothfet.onthefence.resources.OTFPacks;
@@ -28,6 +29,7 @@ public class OnTheFence {
 
         if (FMLEnvironment.dist == Dist.CLIENT) {
             modEventBus.addListener(EventPriority.LOWEST, HalfFenceModels::onModifyBakingResult);
+            modEventBus.addListener(SwingGateModels::onModifyBakingResult);
         }
     }
 }

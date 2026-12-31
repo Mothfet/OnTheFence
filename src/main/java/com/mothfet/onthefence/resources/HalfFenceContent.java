@@ -53,6 +53,7 @@ public final class HalfFenceContent {
             put(files, "models/block/" + path + "_inventory.json", childModel(fenceModel + "_inventory", inventoryTemplate));
             put(files, "models/item/" + path + ".json", "{ \"parent\": \"" + ourModel + "_inventory\" }");
         });
+        SwingGateContent.addClientFiles(files);
         return files;
     }
 
@@ -141,7 +142,7 @@ public final class HalfFenceContent {
         return files;
     }
 
-    private static void put(Map<ResourceLocation, byte[]> files, String path, String content) {
+    static void put(Map<ResourceLocation, byte[]> files, String path, String content) {
         files.put(new ResourceLocation(OnTheFence.MODID, path), content.getBytes(StandardCharsets.UTF_8));
 
     }

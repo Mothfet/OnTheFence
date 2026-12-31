@@ -1,0 +1,322 @@
+package com.mothfet.onthefence.client;
+
+import com.google.common.collect.ImmutableMap;
+import com.mothfet.onthefence.block.SwingGateBlock;
+import com.mothfet.onthefence.block.SwingGateLayout;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.block.model.ItemOverrides;
+import net.minecraft.client.renderer.block.model.ItemTransform;
+import net.minecraft.client.renderer.block.model.ItemTransforms;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.Vec3i;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraftforge.client.model.IDynamicBakedModel;
+import net.minecraftforge.client.model.data.ModelData;
+import net.minecraftforge.client.model.data.ModelProperty;
+import net.minecraftforge.client.model.pipeline.QuadBakingVertexConsumer;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+public class SwingGateBakedModel implements IDynamicBakedModel {
+
+    // post: own posts; frame: top, bottom and stiles; rail: rails
+    public record Textures(TextureAtlasSprite post, TextureAtlasSprite frame, TextureAtlasSprite rail, TextureAtlasSprite particle) {
+    }
+
+    private static final ModelProperty<SwingGateLayout> LAYOUT = new ModelProperty<>();
+    private static final SwingGateLayout ALONE = new SwingGateLayout(SwingGateLayout.OWN_POST, SwingGateLayout.OWN_POST);
+    private static final double EPSILON = 1.0E-4;
+
+    private static final ItemTransforms TRANSFORMS = new ItemTransforms(
+            transform(75, 45, 0, 0, 2.5, 0, 0.2F),
+            transform(75, 45, 0, 0, 2.5, 0, 0.2F),
+            transform(0, 225, 0, 0, 0, 0, 0.2F),
+            transform(0, 45, 0, 0, 0, 0, 0.2F),
+            ItemTransform.NO_TRANSFORM,
+            transform(30, 225, 0, 0, 0, 0, 0.3F),
+            transform(0, 0, 0, 0, 3, 0, 0.15F),
+            transform(0, 0, 0, 0, 0, 0, 0.3F),
+            ImmutableMap.of());
+
+    private final Textures textures;
+    private final boolean metal;
+    private final Map<Key, List<BakedQuad>> cache = new ConcurrentHashMap<>();
+    private List<BakedQuad> itemQuads;
+
+    private record Key(BlockState state, SwingGateLayout layout) {
+    }
+
+    public SwingGateBakedModel(Textures textures, boolean metal) {
+        this.textures = textures;
+        this.metal = metal;
+    }
+
+    // -- world --
+    @Override
+    public @NotNull ModelData getModelData(@NotNull BlockAndTintGetter level, @NotNull BlockPos pos, @NotNull BlockState state, @NotNull ModelData modelData) {
+        return modelData.derive().with(LAYOUT, SwingGateLayout.of(level, state, pos)).build();
+    }
+
+    @Override
+    public @NotNull List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, @NotNull RandomSource rand,
+                                             @NotNull ModelData data, @Nullable RenderType renderType) {
+        if (side != null) return List.of();
+        if (state == null) return itemQuads();
+
+        SwingGateLayout layout = data.get(LAYOUT);
+        Key key = new Key(state, layout == null ? ALONE : layout);
+        return cache.computeIfAbsent(key, k -> blockQuads(k.state(), k.layout()));
+    }
+
+    private List<BakedQuad> blockQuads(BlockState state, SwingGateLayout layout) {
+        int part = state.getValue(SwingGateBlock.PART);
+        double bottom = state.getValue(SwingGateBlock.HALF) == DoubleBlockHalf.UPPER ? 16 : 0;
+        Placement placement = new Placement(SwingGateBlock.along(state), state.getValue(SwingGateBlock.FACING), part * 16, bottom);
+        double uMin = part == 0 ? -16 : 16;
+
+        List<BakedQuad> quads = new ArrayList<>();
+        for (Piece piece : pieces(layout)) {
+            emit(piece, placement, uMin, uMin + 32, bottom, bottom + 16, quads);
+        }
+        return quads;
+    }
+
+    private List<BakedQuad> itemQuads() {
+        if (itemQuads == null) {
+            Placement placement = new Placement(Direction.EAST, Direction.SOUTH, 8, 4);
+            List<BakedQuad> quads = new ArrayList<>();
+            for (Piece piece : pieces(ALONE)) {
+                emit(piece, placement, -1000, 1000, -1000, 1000, quads);
+            }
+            itemQuads = quads;
+        }
+        return itemQuads;
+    }
+
+    // -- gate pieces --
+    private record Piece(double u0, double u1, double f0, double f1, double y0, double y1, TextureAtlasSprite sprite, boolean grainAlong) {
+    }
+
+    private List<Piece> pieces(SwingGateLayout layout) {
+        double start = layout.leafStart();
+        double end = layout.leafEnd();
+        List<Piece> pieces = new ArrayList<>();
+
+        if (layout.hingePost()) pieces.add(new Piece(0, 4, 6, 10, 0, 24, textures.post(), false));
+        if (layout.latchPost()) pieces.add(new Piece(28, 32, 6, 10, 0, 24, textures.post(), false));
+
+        // frame
+        pieces.add(new Piece(start, end, 7, 9, 16, 17, textures.frame(), true));
+        pieces.add(new Piece(start, end, 7, 9, 4, 5, textures.frame(), true));
+        pieces.add(new Piece(start, start + 2, 7, 9, 5, 16, textures.frame(), false));
+        pieces.add(new Piece(end - 2, end, 7, 9, 5, 16, textures.frame(), false));
+
+        if (metal) {
+            pieces.add(new Piece(start + 2, end - 2, 7.5, 8.5, 5.5, 6.5, textures.rail(), false));
+            pieces.add(new Piece(start + 2, end - 2, 7.5, 8.5, 14.5, 15.5, textures.rail(), false));
+        } else {
+            // inner stile
+            double inner = start + layout.leafLength() / 4;
+            pieces.add(new Piece(inner, inner + 2, 7, 9, 5, 16, textures.frame(), false));
+            pieces.add(new Piece(start + 2, end - 2, 7.5, 8.5, 5.5, 8, textures.rail(), false));
+            pieces.add(new Piece(start + 2, end - 2, 7.5, 8.5, 9, 11.5, textures.rail(), false));
+            pieces.add(new Piece(start + 2, end - 2, 7.5, 8.5, 12.5, 13.5, textures.rail(), false));
+            pieces.add(new Piece(start + 2, end - 2, 7.5, 8.5, 14.5, 15.5, textures.rail(), false));
+        }
+        return pieces;
+    }
+
+    // -- quads --
+    private enum Side {U_NEG, U_POS, F_NEG, F_POS, DOWN, UP}
+    private static void emit(Piece piece, Placement placement, double uMin, double uMax, double yMin, double yMax, List<BakedQuad> out) {
+        double u0 = Math.max(piece.u0(), uMin);
+        double u1 = Math.min(piece.u1(), uMax);
+        double y0 = Math.max(piece.y0(), yMin);
+        double y1 = Math.min(piece.y1(), yMax);
+        if (u1 - u0 < EPSILON || y1 - y0 < EPSILON) return;
+        double f0 = piece.f0();
+        double f1 = piece.f1();
+
+        if (same(u0, piece.u0())) face(out, piece, placement, Side.U_NEG, u0, f0, f1, y0, y1);
+        if (same(u1, piece.u1())) face(out, piece, placement, Side.U_POS, u1, f0, f1, y0, y1);
+        face(out, piece, placement, Side.F_NEG, f0, u0, u1, y0, y1);
+        face(out, piece, placement, Side.F_POS, f1, u0, u1, y0, y1);
+        if (same(y0, piece.y0())) face(out, piece, placement, Side.DOWN, y0, u0, u1, f0, f1);
+        if (same(y1, piece.y1())) face(out, piece, placement, Side.UP, y1, u0, u1, f0, f1);
+    }
+
+    private static void face(List<BakedQuad> out, Piece piece, Placement placement, Side side, double fixed,
+                             double s0, double s1, double t0, double t1) {
+        for (double a = s0; a < s1 - EPSILON; ) {
+            double tileS = Math.floor((a + EPSILON) / 16) * 16;
+            double a1 = Math.min(s1, tileS + 16);
+            for (double b = t0; b < t1 - EPSILON; ) {
+                double tileT = Math.floor((b + EPSILON) / 16) * 16;
+                double b1 = Math.min(t1, tileT + 16);
+                out.add(quad(piece, placement, side, fixed, a, a1, b, b1, tileS, tileT));
+                b = b1;
+            }
+            a = a1;
+        }
+    }
+
+    private static BakedQuad quad(Piece piece, Placement placement, Side side, double fixed,
+                                  double s0, double s1, double t0, double t1, double tileS, double tileT) {
+        double[] p = placement.toLocal(gatePoint(side, fixed, s0, t0));
+        double[] q = placement.toLocal(gatePoint(side, fixed, s1, t1));
+        double[] min = {Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.min(p[2], q[2])};
+        double[] max = {Math.max(p[0], q[0]), Math.max(p[1], q[1]), Math.max(p[2], q[2])};
+        Direction direction = placement.direction(side);
+        boolean vertical = side != Side.DOWN && side != Side.UP;
+
+        QuadBakingVertexConsumer.Buffered baker = new QuadBakingVertexConsumer.Buffered();
+        baker.setSprite(piece.sprite());
+        baker.setDirection(direction);
+        baker.setTintIndex(-1);
+        baker.setShade(true);
+        Vec3i normal = direction.getNormal();
+
+        for (double[] corner : corners(direction, min, max)) {
+            double[] gate = placement.toGate(corner);
+            double s = vertical ? (side == Side.U_NEG || side == Side.U_POS ? gate[1] : gate[0]) : gate[0];
+            double t = vertical ? gate[2] : gate[1];
+            double ls = clamp(s - tileS);
+            double lt = clamp(t - tileT);
+            double texU;
+            double texV;
+            if (vertical) {
+                texU = piece.grainAlong() ? 16 - lt : ls;
+                texV = piece.grainAlong() ? ls : 16 - lt;
+            } else {
+                texU = piece.grainAlong() ? lt : ls;
+                texV = piece.grainAlong() ? ls : lt;
+            }
+
+            baker.vertex(corner[0] / 16, corner[1] / 16, corner[2] / 16)
+                    .color(255, 255, 255, 255)
+                    .uv(piece.sprite().getU(texU), piece.sprite().getV(texV))
+                    .uv2(0, 0)
+                    .normal(normal.getX(), normal.getY(), normal.getZ())
+                    .endVertex();
+        }
+        return baker.getQuad();
+    }
+
+    private static double[] gatePoint(Side side, double fixed, double s, double t) {
+        return switch (side) {
+            case U_NEG, U_POS -> new double[]{fixed, s, t};
+            case F_NEG, F_POS -> new double[]{s, fixed, t};
+            case DOWN, UP -> new double[]{s, t, fixed};
+        };
+    }
+
+    private static double[][] corners(Direction direction, double[] min, double[] max) {
+        double x0 = min[0], y0 = min[1], z0 = min[2], x1 = max[0], y1 = max[1], z1 = max[2];
+        return switch (direction) {
+            case DOWN -> new double[][]{{x0, y0, z1}, {x0, y0, z0}, {x1, y0, z0}, {x1, y0, z1}};
+            case UP -> new double[][]{{x0, y1, z0}, {x0, y1, z1}, {x1, y1, z1}, {x1, y1, z0}};
+            case NORTH -> new double[][]{{x1, y1, z0}, {x1, y0, z0}, {x0, y0, z0}, {x0, y1, z0}};
+            case SOUTH -> new double[][]{{x0, y1, z1}, {x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}};
+            case WEST -> new double[][]{{x0, y1, z0}, {x0, y0, z0}, {x0, y0, z1}, {x0, y1, z1}};
+            case EAST -> new double[][]{{x1, y1, z1}, {x1, y0, z1}, {x1, y0, z0}, {x1, y1, z0}};
+        };
+    }
+
+    private record Placement(Direction along, Direction facing, double uOffset, double yOffset) {
+
+        private boolean alongPositive() {
+            return along.getAxisDirection() == Direction.AxisDirection.POSITIVE;
+        }
+
+        private boolean facingPositive() {
+            return facing.getAxisDirection() == Direction.AxisDirection.POSITIVE;
+        }
+
+        double[] toLocal(double[] gate) {
+            double a = alongPositive() ? gate[0] - uOffset : 16 - (gate[0] - uOffset);
+            double c = facingPositive() ? gate[1] : 16 - gate[1];
+            double y = gate[2] - yOffset;
+            return along.getAxis() == Direction.Axis.X ? new double[]{a, y, c} : new double[]{c, y, a};
+        }
+
+        double[] toGate(double[] local) {
+            double a = along.getAxis() == Direction.Axis.X ? local[0] : local[2];
+            double c = along.getAxis() == Direction.Axis.X ? local[2] : local[0];
+            double u = (alongPositive() ? a : 16 - a) + uOffset;
+            double f = facingPositive() ? c : 16 - c;
+            return new double[]{u, f, local[1] + yOffset};
+        }
+
+        Direction direction(Side side) {
+            return switch (side) {
+                case U_NEG -> along.getOpposite();
+                case U_POS -> along;
+                case F_NEG -> facing.getOpposite();
+                case F_POS -> facing;
+                case DOWN -> Direction.DOWN;
+                case UP -> Direction.UP;
+            };
+        }
+    }
+
+    private static boolean same(double a, double b) {
+        return Math.abs(a - b) < EPSILON;
+    }
+
+    private static double clamp(double value) {
+        return Math.max(0, Math.min(16, value));
+    }
+
+    // translation in pixels, like a model file
+    private static ItemTransform transform(float rx, float ry, float rz, float tx, double ty, float tz, float scale) {
+        return new ItemTransform(new Vector3f(rx, ry, rz), new Vector3f(tx / 16, (float) ty / 16, tz / 16), new Vector3f(scale, scale, scale));
+    }
+
+    // -- the rest of BakedModel --
+    @Override
+    public boolean useAmbientOcclusion() {
+        return true;
+    }
+
+    @Override
+    public boolean isGui3d() {
+        return true;
+    }
+
+    @Override
+    public boolean usesBlockLight() {
+        return true;
+    }
+
+    @Override
+    public boolean isCustomRenderer() {
+        return false;
+    }
+
+    @Override
+    public @NotNull TextureAtlasSprite getParticleIcon() {
+        return textures.particle();
+    }
+
+    @Override
+    public @NotNull ItemTransforms getTransforms() {
+        return TRANSFORMS;
+    }
+
+    @Override
+    public @NotNull ItemOverrides getOverrides() {
+        return ItemOverrides.EMPTY;
+    }
+}
