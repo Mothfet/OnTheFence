@@ -19,9 +19,9 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
-import net.minecraft.world.level.block.state.properties.WoodType;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
@@ -52,6 +52,13 @@ public class WideGateBlock extends FenceGateBlock {
     public Block getBaseGate() {return baseGate;}
     public int getWidth() {return width;}
 
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder);
+        builder.add(PART, STYLE);
+    }
+
     @Override
     public MutableComponent getName() {
         if (baseGate == null) return super.getName();
@@ -77,10 +84,11 @@ public class WideGateBlock extends FenceGateBlock {
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         Level level = context.getLevel();
-        BlockPos partPos = context.getClickedPos();
+        BlockPos pos = context.getClickedPos();
         Direction facing = context.getHorizontalDirection();
         Direction along = facing.getClockWise();
         for (int part = 1; part < width; part++) {
+            BlockPos partPos = pos.relative(along, part);
             if (!level.getBlockState(partPos).canBeReplaced(context) || !level.getWorldBorder().isWithinBounds(partPos)) {
              return null;
             }

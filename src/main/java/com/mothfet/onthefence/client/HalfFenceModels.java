@@ -3,7 +3,6 @@ package com.mothfet.onthefence.client;
 import com.mothfet.onthefence.OnTheFence;
 import com.mothfet.onthefence.block.HalfFenceBlock;
 import com.mothfet.onthefence.compat.DiagonalFencesCompat;
-import com.mothfet.onthefence.item.HalfFenceItem;
 import com.mothfet.onthefence.registry.OTFBlocks;
 import net.minecraft.client.renderer.block.BlockModelShaper;
 import net.minecraft.client.resources.model.BakedModel;
