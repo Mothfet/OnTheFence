@@ -1,6 +1,7 @@
 package com.mothfet.onthefence.registry;
 
 import com.mothfet.onthefence.OnTheFence;
+import com.mothfet.onthefence.block.GateStyle;
 import com.mothfet.onthefence.block.HalfFenceBlock;
 import com.mothfet.onthefence.block.WideGateBlock;
 import com.mothfet.onthefence.compat.DiagonalFencesCompat;
@@ -35,7 +36,6 @@ public class OTFBlocks {
     private static final Map<ResourceLocation, HalfFenceBlock> HALF_FENCES = new LinkedHashMap<>();
     private static final Map<ResourceLocation, WideGateBlock> WIDE_GATES = new LinkedHashMap<>();
 
-    private static final int[] WIDE_GATE_WIDTHS = {2};
     private static boolean blockRegistrationStarted = false;
     private static boolean halfFencesRegistered = false;
 
@@ -66,8 +66,8 @@ public class OTFBlocks {
                 && block.getStateDefinition().getProperties().size() == 4;
     }
 
-    public static ResourceLocation wideGateId(ResourceLocation gateId, int width) {
-        return new ResourceLocation(OnTheFence.MODID, gateId.getNamespace() + "/" + gateId.getPath() + "_wide_" + width);
+    public static ResourceLocation wideGateId(ResourceLocation gateId, GateStyle style) {
+        return new ResourceLocation(OnTheFence.MODID, gateId.getNamespace() + "/" + gateId.getPath() + "_" + style.getSerializedName());
     }
 
     // my turn biotch (item registration)
@@ -123,9 +123,9 @@ public class OTFBlocks {
         for (Map.Entry<ResourceKey<Block>, Block> entry : gates) {
             Block gate = entry.getValue();
             FenceGateBlockAccessor sounds = (FenceGateBlockAccessor) gate;
-            for (int width : WIDE_GATE_WIDTHS) {
-                ResourceLocation id = wideGateId(entry.getKey().location(), width);
-                WideGateBlock wideGate = new WideGateBlock(gate, width,
+            for (GateStyle style : GateStyle.values()) {
+                ResourceLocation id = wideGateId(entry.getKey().location(), style);
+                WideGateBlock wideGate = new WideGateBlock(gate, style,
                         BlockBehaviour.Properties.copy(gate).pushReaction(PushReaction.BLOCK),
                         sounds.onthefence$getOpenSound(), sounds.onthefence$getCloseSound());
                 registry.register(id, wideGate);
@@ -134,9 +134,9 @@ public class OTFBlocks {
         }
 
         // metal gate: stone brick posts, iron frame
-        for (int width : WIDE_GATE_WIDTHS) {
-            ResourceLocation id = new ResourceLocation(OnTheFence.MODID, "metal_gate_wide_" + width);
-            WideGateBlock metalGate = new WideGateBlock(null, width, BlockBehaviour.Properties.of()
+        for (GateStyle style : GateStyle.values()) {
+            ResourceLocation id = new ResourceLocation(OnTheFence.MODID, "metal_gate_" + style.getSerializedName());
+            WideGateBlock metalGate = new WideGateBlock(null, style, BlockBehaviour.Properties.of()
                     .mapColor(MapColor.METAL).forceSolidOn().requiresCorrectToolForDrops()
                     .strength(5.0F, 6.0F).sound(SoundType.METAL).pushReaction(PushReaction.BLOCK),
                     SoundEvents.IRON_TRAPDOOR_OPEN, SoundEvents.IRON_TRAPDOOR_CLOSE);
