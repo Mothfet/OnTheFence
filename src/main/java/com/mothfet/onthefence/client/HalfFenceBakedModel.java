@@ -9,6 +9,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.client.ChunkRenderTypeSet;
 import net.minecraftforge.client.model.BakedModelWrapper;
 import net.minecraftforge.client.model.IQuadTransformer;
 import net.minecraftforge.client.model.data.ModelData;
@@ -61,8 +62,16 @@ public class HalfFenceBakedModel extends BakedModelWrapper<BakedModel> {
 
     @Override
     public @NotNull List<BakedQuad> getQuads(@Nullable BlockState state, @Nullable Direction side, @NotNull RandomSource rand) {
-        return getQuads(state, side, rand, ModelData.EMPTY, null);
-    }
+        return getQuads(state, side, rand, ModelData.EMPTY, null);}
+    @Override
+    public @NotNull ChunkRenderTypeSet getRenderTypes(@NotNull BlockState state, @NotNull RandomSource rand, @NotNull ModelData data) {
+        return originalModel.getRenderTypes(fenceState == null ? state : fenceState, rand, data);}
+    @Override
+    public boolean useAmbientOcclusion(BlockState state) {
+        return originalModel.useAmbientOcclusion(fenceState == null ? state : fenceState);}
+    @Override
+    public boolean useAmbientOcclusion(BlockState state, RenderType renderType) {
+        return originalModel.useAmbientOcclusion(fenceState == null ? state : fenceState, renderType);}
 
     private record Transformed(BakedQuad quad, boolean wasCut) {
     }
@@ -186,9 +195,7 @@ public class HalfFenceBakedModel extends BakedModelWrapper<BakedModel> {
     }
 
     @Override
-    public @NotNull List<BakedModel> getRenderPasses(@NotNull ItemStack itemStack, boolean fabulous) {
-        return List.of(this);
-    }
+    public @NotNull List<BakedModel> getRenderPasses(@NotNull ItemStack itemStack, boolean fabulous) {return List.of(this);}
 
 }
 

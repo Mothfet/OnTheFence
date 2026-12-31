@@ -175,23 +175,51 @@ public class SwingGateBlock extends FenceGateBlock {
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         BlockPos origin = origin(state, pos);
         boolean opening = !state.getValue(OPEN);
-        boolean back = state.getValue(SWUNG_BACK);
 
-        if (opening) {
-            // swing away from player
-            Direction facing = state.getValue(FACING);
-            Vec3 offset = player.position().subtract(Vec3.atCenterOf(origin));
-            back = offset.x * facing.getStepX() + offset.z * facing.getStepZ() > 0;
+        if (!swing(level, origin, state, player, opening)) {
+            level.playSound(player, pos, state.getSoundType(level, pos, player).getHitSound(), SoundSource.BLOCKS, 1.0F, 1.0F);
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
 
-            if (!canSwing(level, origin, state, back)) {
-                level.playSound(player, pos, state.getSoundType(level, pos, player).getHitSound(), SoundSource.BLOCKS, 1.0F, 1.0F);
-                return InteractionResult.sidedSuccess(level.isClientSide);
+        // a gate meeting this one in the middle swings with it, unless sneaking
+        if (!player.isShiftKeyDown()) {
+            BlockPos partnerOrigin = partner(level, origin, state);
+            if (partnerOrigin != null) {
+                BlockState partnerState = level.getBlockState(partnerOrigin);
+                if (partnerState.getValue(OPEN) != opening) {
+                    ((SwingGateBlock) partnerState.getBlock()).swing(level, partnerOrigin, partnerState, player, opening);
+                }
             }
         }
-        setAll(level, origin, state, opening, state.getValue(POWERED), back);
+
         level.playSound(player, pos, opening ? openSound : closeSound, SoundSource.BLOCKS, 1.0F, level.getRandom().nextFloat() * 0.1F + 0.9F);
         level.gameEvent(player, opening ? GameEvent.BLOCK_OPEN : GameEvent.BLOCK_CLOSE, pos);
         return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    // opens or closes one gate, swinging away from the player; false if something is in the way
+    private boolean swing(Level level, BlockPos origin, BlockState state, Player player, boolean opening) {
+        boolean back = state.getValue(SWUNG_BACK);
+        if (opening) {
+            Direction facing = state.getValue(FACING);
+            Vec3 offset = player.position().subtract(Vec3.atCenterOf(origin));
+            back = offset.x * facing.getStepX() + offset.z * facing.getStepZ() > 0;
+            if (!canSwing(level, origin, state, back)) return false;
+        }
+        setAll(level, origin, state, opening, state.getValue(POWERED), back);
+        return true;
+    }
+
+    // the lower hinge block of a gate whose latch meets this one's, in line
+    @Nullable
+    private static BlockPos partner(Level level, BlockPos origin, BlockState state) {
+        Direction along = along(state);
+        BlockPos besideLatch = origin.relative(along, 2);
+        BlockState neighbour = level.getBlockState(besideLatch);
+        if (!(neighbour.getBlock() instanceof SwingGateBlock)) return null;
+        if (neighbour.getValue(HALF) != DoubleBlockHalf.LOWER || neighbour.getValue(PART) != 1) return null;
+        if (along(neighbour) != along.getOpposite()) return null;
+        return origin(neighbour, besideLatch);
     }
 
     @Override

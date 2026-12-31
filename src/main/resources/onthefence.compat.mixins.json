@@ -8,6 +8,9 @@
   "mixins": [
     "DiagonalFenceBlockMixin"
   ],
+  "client": [
+    "DiagonalModelHandlerMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }

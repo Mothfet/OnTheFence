@@ -3,19 +3,25 @@ package com.mothfet.onthefence.client;
 import com.mothfet.onthefence.block.SwingGateBlock;
 import com.mothfet.onthefence.registry.OTFBlocks;
 import net.minecraft.client.renderer.block.BlockModelShaper;
+import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.ModelBakery;
 import net.minecraft.client.resources.model.ModelResourceLocation;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.client.event.ModelEvent;
 import net.minecraftforge.client.model.data.ModelData;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 public class SwingGateModels {
@@ -24,7 +30,7 @@ public class SwingGateModels {
         Map<ResourceLocation, BakedModel> models = event.getModels();
         for (Map.Entry<ResourceLocation, SwingGateBlock> entry : OTFBlocks.getSwingGates().entrySet()) {
             SwingGateBlock gate = entry.getValue();
-            SwingGateBakedModel model = new SwingGateBakedModel(textures(models, gate), gate.getBaseGate() == null);
+            SwingGateBakedModel model = new SwingGateBakedModel(textures(models, gate), fencePost(models, gate), gate.getBaseGate() == null);
             for (BlockState state : gate.getStateDefinition().getPossibleStates()) {
                 models.put(BlockModelShaper.stateToModelLocation(state), model);
             }
@@ -56,6 +62,26 @@ public class SwingGateModels {
         TextureAtlasSprite logSprite = log != null ? sprite(models, log) : planksSprite;
 
         return new SwingGateBakedModel.Textures(planksSprite, logSprite, planksSprite, planksSprite);
+    }
+
+    // the matching fence's post
+    @Nullable
+    private static List<BakedQuad> fencePost(Map<ResourceLocation, BakedModel> models, SwingGateBlock gate) {
+        if (gate.getBaseGate() == null) return null;
+        ResourceLocation gateId = ForgeRegistries.BLOCKS.getKey(gate.getBaseGate());
+        String wood = gateId.getPath().replaceFirst("(_fence)?_gate$", "");
+        if (!(find(gateId.getNamespace(), wood + "_fence") instanceof FenceBlock fence)) return null;
+
+        BlockState post = fence.defaultBlockState();
+        BakedModel model = models.get(BlockModelShaper.stateToModelLocation(post));
+        if (model == null || model == models.get(ModelBakery.MISSING_MODEL_LOCATION)) return null;
+
+        RandomSource random = RandomSource.create(42L);
+        List<BakedQuad> quads = new ArrayList<>(model.getQuads(post, null, random, ModelData.EMPTY, null));
+        for (Direction side : Direction.values()) {
+            quads.addAll(model.getQuads(post, side, random, ModelData.EMPTY, null));
+        }
+        return quads;
     }
 
     @Nullable

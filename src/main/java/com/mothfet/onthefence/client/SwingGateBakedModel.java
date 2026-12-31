@@ -17,6 +17,7 @@ import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraftforge.client.model.IDynamicBakedModel;
+import net.minecraftforge.client.model.IQuadTransformer;
 import net.minecraftforge.client.model.data.ModelData;
 import net.minecraftforge.client.model.data.ModelProperty;
 import net.minecraftforge.client.model.pipeline.QuadBakingVertexConsumer;
@@ -51,6 +52,9 @@ public class SwingGateBakedModel implements IDynamicBakedModel {
             ImmutableMap.of());
 
     private final Textures textures;
+    // the matching fence's post; null: plain posts from textures.post()
+    @Nullable
+    private final List<BakedQuad> fencePost;
     private final boolean metal;
     private final Map<Key, List<BakedQuad>> cache = new ConcurrentHashMap<>();
     private List<BakedQuad> itemQuads;
@@ -58,8 +62,9 @@ public class SwingGateBakedModel implements IDynamicBakedModel {
     private record Key(BlockState state, SwingGateLayout layout) {
     }
 
-    public SwingGateBakedModel(Textures textures, boolean metal) {
+    public SwingGateBakedModel(Textures textures, @Nullable List<BakedQuad> fencePost, boolean metal) {
         this.textures = textures;
+        this.fencePost = fencePost;
         this.metal = metal;
     }
 
@@ -90,6 +95,7 @@ public class SwingGateBakedModel implements IDynamicBakedModel {
         for (Piece piece : pieces(layout)) {
             emit(piece, placement, uMin, uMin + 32, bottom, bottom + 16, quads);
         }
+        fencePosts(quads, layout, placement, part == 0, part == 1, bottom == 0, bottom == 16);
         return quads;
     }
 
@@ -100,6 +106,7 @@ public class SwingGateBakedModel implements IDynamicBakedModel {
             for (Piece piece : pieces(ALONE)) {
                 emit(piece, placement, -1000, 1000, -1000, 1000, quads);
             }
+            fencePosts(quads, ALONE, placement, true, true, true, true);
             itemQuads = quads;
         }
         return itemQuads;
@@ -114,8 +121,11 @@ public class SwingGateBakedModel implements IDynamicBakedModel {
         double end = layout.leafEnd();
         List<Piece> pieces = new ArrayList<>();
 
-        if (layout.hingePost()) pieces.add(new Piece(0, 4, 6, 10, 0, 24, textures.post(), false));
-        if (layout.latchPost()) pieces.add(new Piece(28, 32, 6, 10, 0, 24, textures.post(), false));
+        // plain posts only when there's no fence post to borrow
+        if (fencePost == null) {
+            if (layout.hingePost()) pieces.add(new Piece(0, 4, 6, 10, 0, 24, textures.post(), false));
+            if (layout.latchPost()) pieces.add(new Piece(28, 32, 6, 10, 0, 24, textures.post(), false));
+        }
 
         // frame
         pieces.add(new Piece(start, end, 7, 9, 16, 17, textures.frame(), true));
@@ -136,6 +146,79 @@ public class SwingGateBakedModel implements IDynamicBakedModel {
             pieces.add(new Piece(start + 2, end - 2, 7.5, 8.5, 14.5, 15.5, textures.rail(), false));
         }
         return pieces;
+    }
+
+
+    // -- borrowed fence posts --
+    private void fencePosts(List<BakedQuad> out, SwingGateLayout layout, Placement placement,
+                            boolean hingeShare, boolean latchShare, boolean lowerShare, boolean upperShare) {
+        if (fencePost == null) return;
+        if (hingeShare && layout.hingePost()) fencePost(out, placement, 2, lowerShare, upperShare);
+        if (latchShare && layout.latchPost()) fencePost(out, placement, 30, lowerShare, upperShare);
+    }
+
+    // the fence's own post, then its top half again on top
+    private void fencePost(List<BakedQuad> out, Placement placement, double u, boolean lowerShare, boolean upperShare) {
+        double[] centre = placement.toLocal(new double[]{u, 8, 0});
+        double dx = centre[0] - 8;
+        double dz = centre[2] - 8;
+        for (BakedQuad quad : fencePost) {
+            // its top face would be hidden inside the post
+            if (lowerShare && quad.getDirection() != Direction.UP) {
+                BakedQuad moved = moved(quad, dx, -placement.yOffset(), dz, -1);
+                if (moved != null) out.add(moved);
+            }
+            if (upperShare) {
+                BakedQuad moved = moved(quad, dx, 8 - placement.yOffset(), dz, 8);
+                if (moved != null) out.add(moved);
+            }
+        }
+    }
+
+    @Nullable
+    private static BakedQuad moved(BakedQuad quad, double dx, double dy, double dz, double cutBelow) {
+        int stride = IQuadTransformer.STRIDE;
+        int position = IQuadTransformer.POSITION;
+        int uv = IQuadTransformer.UV0;
+        int[] data = quad.getVertices().clone();
+        float cut = (float) (cutBelow / 16);
+        float epsilon = 1.0E-4F;
+
+        float[] y = new float[4];
+        float minY = Float.MAX_VALUE;
+        float maxY = -Float.MAX_VALUE;
+        for (int corner = 0; corner < 4; corner++) {
+            y[corner] = Float.intBitsToFloat(data[corner * stride + position + 1]);
+            minY = Math.min(minY, y[corner]);
+            maxY = Math.max(maxY, y[corner]);
+        }
+        if (maxY <= cut + epsilon) return null;
+
+        // corner handling
+        if (minY < cut - epsilon) {
+            for (int corner = 0; corner < 4; corner++) {
+                if (y[corner] >= cut - epsilon) continue;
+                int next = (corner + 1) % 4;
+                int previous = (corner + 3) % 4;
+                int above = y[next] > cut ? next : previous;
+                if (y[above] <= cut) return null;
+                float t = (cut - y[corner]) / (y[above] - y[corner]);
+                for (int offset : new int[]{position, position + 1, position + 2, uv, uv + 1}) {
+                    float start = Float.intBitsToFloat(data[corner * stride + offset]);
+                    float end = Float.intBitsToFloat(data[above * stride + offset]);
+                    data[corner * stride + offset] = Float.floatToRawIntBits(start + (end - start) * t);
+                }
+            }
+        }
+
+        float[] shift = {(float) (dx / 16), (float) (dy / 16), (float) (dz / 16)};
+        for (int corner = 0; corner < 4; corner++) {
+            for (int axis = 0; axis < 3; axis++) {
+                int index = corner * stride + position + axis;
+                data[index] = Float.floatToRawIntBits(Float.intBitsToFloat(data[index]) + shift[axis]);
+            }
+        }
+        return new BakedQuad(data, quad.getTintIndex(), quad.getDirection(), quad.getSprite(), quad.isShade());
     }
 
     // -- quads --
