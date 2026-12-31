@@ -83,7 +83,7 @@ public class SwingGateBlock extends FenceGateBlock {
     public MutableComponent getName() {
         return baseGate == null
                 ? Component.translatable("block.onthefence." + metalName + "_swing_gate")
-                : Component.translatable("block.onthefence." + baseGate.getName() + "_swing_gate");
+                : Component.translatable("block.onthefence.swing_gate", baseGate.getName());
     }
 
     // -- layout --

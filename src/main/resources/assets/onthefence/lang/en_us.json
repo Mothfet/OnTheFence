@@ -1,6 +1,7 @@
 {
   "itemGroup.onthefence": "On The Fence",
   "block.onthefence.half_fence": "Half %s",
-  "block.onthefence.iron_swing_gate": "Iron Swing Gate",
-  "block.onthefence.gold_swing_gate": "Gold Swing Gate"
+  "block.onthefence.swing_gate": "Swinging %s",
+  "block.onthefence.iron_swing_gate": "Swinging Iron Gate",
+  "block.onthefence.gold_swing_gate": "Swinging Gold Gate"
 }
