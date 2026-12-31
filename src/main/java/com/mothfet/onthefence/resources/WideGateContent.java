@@ -9,7 +9,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
 import net.minecraftforge.registries.ForgeRegistries;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.HashMap;
 import java.util.Map;
 
 public final class WideGateContent {
@@ -24,80 +26,95 @@ public final class WideGateContent {
     // assets
 
     static void addClientFiles(Map<ResourceLocation, byte[]> files) {
-        Templates wood = Templates.read("wide_gate");
-        Templates metal = Templates.read("metal_gate");
+        Map<String, JsonObject> templates = new HashMap<>();
         JsonObject empty = new JsonObject();
         empty.add("elements", new JsonArray());
 
         OTFBlocks.getWideGates().forEach((id, wideGate) -> {
             String path = id.getPath();
             String ourModel = OnTheFence.MODID + ":block/" + path;
+            GateStyle style = wideGate.getStyle();
             Block baseGate = wideGate.getBaseGate();
 
             String parent;
             JsonObject textures = new JsonObject();
-            Templates templates;
+            String kind;
             if (baseGate == null) {
                 // metal gate: stone brick posts, iron frame and rails
+                kind = "metal_gate";
                 parent = "minecraft:block/block";
                 textures.addProperty("texture", "minecraft:block/stone_bricks");
                 textures.addProperty("frame", "minecraft:block/iron_block");
                 textures.addProperty("rail", "minecraft:block/iron_block");
                 textures.addProperty("particle", "minecraft:block/iron_block");
-                templates = metal;
             } else {
-                // wood gate: posts keep the gate's own texture, frame = log, rails = stripped log
+                // wood gate: posts + rails = the gate's planks, frame = log, braces = stripped log
+                kind = "wide_gate";
                 ResourceLocation gateId = ForgeRegistries.BLOCKS.getKey(baseGate);
                 parent = gateId.getNamespace() + ":block/" + gateId.getPath();
                 String[] logs = logTextures(gateId);
                 textures.addProperty("frame", logs[0]);
-                textures.addProperty("rail", logs[1]);
-                templates = wood;
+                textures.addProperty("brace", logs[1]);
             }
 
-            HalfFenceContent.put(files, "blockstates/" + path + ".json", blockstate(ourModel));
-            HalfFenceContent.put(files, "models/block/" + path + "_double_closed.json", model(parent, textures, templates.doubleClosed()));
-            HalfFenceContent.put(files, "models/block/" + path + "_double_open.json", model(parent, textures, templates.doubleOpen()));
-            HalfFenceContent.put(files, "models/block/" + path + "_swing_closed.json", model(parent, textures, templates.swingClosed()));
-            // swing open model comes with the swing style (step 3); closed for now
-            HalfFenceContent.put(files, "models/block/" + path + "_swing_open.json", model(parent, textures, templates.swingClosed()));
+            String prefix = "template_" + kind + "_" + style.getSerializedName();
+            JsonObject closed = templates.computeIfAbsent(prefix + "_closed", HalfFenceContent::readTemplate);
+            JsonObject item = templates.computeIfAbsent(prefix + "_item", HalfFenceContent::readTemplate);
+
+            if (style == GateStyle.SWING) {
+                JsonObject mirrored = templates.computeIfAbsent(prefix + "_closed_mirrored", HalfFenceContent::readTemplate);
+                HalfFenceContent.put(files, "models/block/" + path + "_closed.json", model(parent, textures, closed));
+                HalfFenceContent.put(files, "models/block/" + path + "_closed_mirrored.json", model(parent, textures, mirrored));
+                HalfFenceContent.put(files, "models/block/" + path + "_open.json", model(parent, textures, closed));
+                HalfFenceContent.put(files, "models/block/" + path + "_open_mirrored.json", model(parent, textures, mirrored));
+            } else {
+                JsonObject open = templates.computeIfAbsent(prefix + "_open", HalfFenceContent::readTemplate);
+                HalfFenceContent.put(files, "models/block/" + path + "_closed.json", model(parent, textures, closed));
+                HalfFenceContent.put(files, "models/block/" + path + "_open.json", model(parent, textures, open));
+            }
             HalfFenceContent.put(files, "models/block/" + path + "_empty.json", model(parent, textures, empty));
-            HalfFenceContent.put(files, "models/item/" + path + ".json", model(parent, textures, templates.item()));
+            HalfFenceContent.put(files, "models/item/" + path + ".json", model(parent, textures, item));
+            HalfFenceContent.put(files, "blockstates/" + path + ".json", blockstate(ourModel, style));
         });
     }
 
-    private record Templates(JsonObject doubleClosed, JsonObject doubleOpen, JsonObject swingClosed, JsonObject item) {
-        static Templates read(String name) {
-            return new Templates(
-                    HalfFenceContent.readTemplate("template_" + name + "_double_closed"),
-                    HalfFenceContent.readTemplate("template_" + name + "_double_open"),
-                    HalfFenceContent.readTemplate("template_" + name + "_swing_closed"),
-                    HalfFenceContent.readTemplate("template_" + name + "_item"));
-        }
-    }
-
-    // part 0 draws the whole gate, part 1 draws nothing
-    private static String blockstate(String model) {
-        JsonObject variants = new JsonObject();
+    // one lower block draws the whole gate
+    private static String blockstate(String model, GateStyle style) {
+        JsonArray parts = new JsonArray();
+        parts.add(part(null, model + "_empty", 0));
         ROTATION.forEach((facing, y) -> {
-            for (GateStyle style : GateStyle.values()) {
-                for (boolean open : new boolean[]{false, true}) {
-                    String key = "facing=" + facing.getSerializedName() + ",open=" + open + ",style=" + style.getSerializedName();
-
-                    JsonObject gate = new JsonObject();
-                    gate.addProperty("model", model + "_" + style.getSerializedName() + (open ? "_open" : "_closed"));
-                    if (y != 0) gate.addProperty("y", y);
-                    variants.add(key + ",part=0", gate);
-
-                    JsonObject nothing = new JsonObject();
-                    nothing.addProperty("model", model + "_empty");
-                    variants.add(key + ",part=1", nothing);
+            for (boolean open : new boolean[]{false, true}) {
+                String state = open ? "_open" : "_closed";
+                JsonObject when = new JsonObject();
+                when.addProperty("facing", facing.getSerializedName());
+                when.addProperty("open", String.valueOf(open));
+                when.addProperty("half", "lower");
+                if (style == GateStyle.SWING) {
+                    for (String hinge : new String[]{"left", "right"}) {
+                        JsonObject hingeWhen = when.deepCopy();
+                        hingeWhen.addProperty("part", "0");
+                        hingeWhen.addProperty("hinge", hinge);
+                        parts.add(part(hingeWhen, model + state + (hinge.equals("right") ? "_mirrored" : ""), y));
+                    }
+                } else {
+                    when.addProperty("part", "1");
+                    parts.add(part(when, model + state, y));
                 }
             }
         });
         JsonObject blockstate = new JsonObject();
-        blockstate.add("variants", variants);
+        blockstate.add("multipart", parts);
         return blockstate.toString();
+    }
+
+    private static JsonObject part(@Nullable JsonObject when, String model, int y) {
+        JsonObject apply = new JsonObject();
+        apply.addProperty("model", model);
+        if (y != 0) apply.addProperty("y", y);
+        JsonObject part = new JsonObject();
+        if (when != null) part.add("when", when);
+        part.add("apply", apply);
+        return part;
     }
 
     private static String model(String parent, JsonObject textures, JsonObject template) {
@@ -111,7 +128,7 @@ public final class WideGateContent {
         return model.toString();
     }
 
-    // frame = log (bark), rails = stripped log; falls back to the gate's planks if no matching log exists
+    // {log, stripped log}; falls back to the gate's planks if no matching log exists
     private static String[] logTextures(ResourceLocation gateId) {
         String namespace = gateId.getNamespace();
         String wood = gateId.getPath().replace("_fence_gate", "");

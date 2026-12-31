@@ -64,6 +64,7 @@ public class WideGateBlock extends FenceGateBlock {
     @Nullable
     public Block getBaseGate() {return baseGate;}
     public int getWidth() {return width;}
+    public GateStyle getStyle() {return style;}
 
 
     @Override
