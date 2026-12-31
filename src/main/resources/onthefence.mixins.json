@@ -6,7 +6,6 @@
   "compatibilityLevel": "JAVA_17",
   "mixins": [
     "FenceBlockMixin",
-    "FenceGateBlockAccessor",
     "ForgeRegistryMixin",
     "LeashFenceKnotEntityMixin",
     "TagLoaderMixin"

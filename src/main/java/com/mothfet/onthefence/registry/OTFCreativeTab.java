@@ -20,7 +20,6 @@ public class OTFCreativeTab {
             .icon(OTFCreativeTab::icon)
             .displayItems((parameters, output) -> {
                 OTFBlocks.getHalfFences().values().forEach(output::accept);
-                OTFBlocks.getSwingGates().values().forEach(output::accept);
             })
             .build());
 
