@@ -7,12 +7,10 @@ import com.mothfet.onthefence.item.HalfFenceItem;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
-import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.fml.ModContainer;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.ModLoadingContext;
@@ -81,11 +79,5 @@ public class OTFBlocks {
             ModLoadingContext.get().setActiveContainer(null);
         }
         OnTheFence.LOGGER.info("Made {} half fences", HALF_FENCES.size());
-    }
-
-    public static void addToCreativeTab(BuildCreativeModeTabContentsEvent event) {
-        if (event.getTabKey() == CreativeModeTabs.BUILDING_BLOCKS) {
-            HALF_FENCES.values().forEach(event::accept);
-        }
     }
 }

@@ -3,6 +3,7 @@ package com.mothfet.onthefence;
 import com.mojang.logging.LogUtils;
 import com.mothfet.onthefence.client.HalfFenceModels;
 import com.mothfet.onthefence.registry.OTFBlocks;
+import com.mothfet.onthefence.registry.OTFCreativeTab;
 import com.mothfet.onthefence.resources.OTFPacks;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -22,7 +23,7 @@ public class OnTheFence {
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
 
         modEventBus.addListener(OTFBlocks::onRegister);
-        modEventBus.addListener(OTFBlocks::addToCreativeTab);
+        OTFCreativeTab.TABS.register(modEventBus);
         modEventBus.addListener(OTFPacks::onAddPackFinders);
 
         if (FMLEnvironment.dist == Dist.CLIENT) {
