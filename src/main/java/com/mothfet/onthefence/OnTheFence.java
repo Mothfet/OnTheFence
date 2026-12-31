@@ -5,6 +5,7 @@ import com.mothfet.onthefence.client.HalfFenceModels;
 import com.mothfet.onthefence.registry.OTFBlocks;
 import com.mothfet.onthefence.resources.OTFPacks;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
@@ -25,7 +26,7 @@ public class OnTheFence {
         modEventBus.addListener(OTFPacks::onAddPackFinders);
 
         if (FMLEnvironment.dist == Dist.CLIENT) {
-            modEventBus.addListener(HalfFenceModels::onModifyBakingResult);
+            modEventBus.addListener(EventPriority.LOWEST, HalfFenceModels::onModifyBakingResult);
         }
     }
 }
