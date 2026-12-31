@@ -53,6 +53,7 @@ public final class HalfFenceContent {
             put(files, "models/block/" + path + "_inventory.json", childModel(fenceModel + "_inventory", inventoryTemplate));
             put(files, "models/item/" + path + ".json", "{ \"parent\": \"" + ourModel + "_inventory\" }");
         });
+        WideGateContent.addClientFiles(files);
         return files;
     }
 
@@ -80,13 +81,13 @@ public final class HalfFenceContent {
         return model.toString();
     }
 
-    private static JsonObject readTemplate(String name) {
+    static JsonObject readTemplate(String name) {
         Path file = ModList.get().getModFileById(OnTheFence.MODID).getFile()
                 .findResource("assets", OnTheFence.MODID, "models", "block", name + ".json");
         try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             return JsonParser.parseReader(reader).getAsJsonObject();
         } catch (Exception exception) {
-            throw new IllegalStateException("Couldn't read half fence template " + name, exception);
+            throw new IllegalStateException("Couldn't read template " + name, exception);
         }
     }
 
@@ -141,7 +142,7 @@ public final class HalfFenceContent {
         return files;
     }
 
-    private static void put(Map<ResourceLocation, byte[]> files, String path, String content) {
+     static void put(Map<ResourceLocation, byte[]> files, String path, String content) {
         files.put(new ResourceLocation(OnTheFence.MODID, path), content.getBytes(StandardCharsets.UTF_8));
 
     }
