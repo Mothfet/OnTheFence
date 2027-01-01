@@ -1,5 +1,6 @@
 {
   "itemGroup.onthefence": "On The Fence",
+  "message.onthefence.gate_blocked": "%s is in the way",
   "block.onthefence.half_fence": "Half %s",
   "block.onthefence.swing_gate": "Swinging %s",
   "block.onthefence.iron_swing_gate": "Swinging Iron Gate",

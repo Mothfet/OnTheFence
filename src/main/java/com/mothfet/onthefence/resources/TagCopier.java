@@ -60,6 +60,8 @@ public final class TagCopier {
             addTo(tags, lookup, "mineable/pickaxe", OTFBlocks.IRON_SWING_GATE, OTFBlocks.GOLD_SWING_GATE);
             addTo(tags, lookup, "needs_stone_tool", OTFBlocks.IRON_SWING_GATE);
             addTo(tags, lookup, "needs_iron_tool", OTFBlocks.GOLD_SWING_GATE);
+            // avoid conflict with quark double-gates/doors
+            addTo(tags, lookup, "quark:non_double_door", OTFBlocks.getSwingGates().keySet().toArray(new ResourceLocation[0]));
 
             tags.merge(OTFTags.HALF_FENCES.location(), allHalfFences, (existing, added) -> {
                 List<T> combined = new ArrayList<>(existing);

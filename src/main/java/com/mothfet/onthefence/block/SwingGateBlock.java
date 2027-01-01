@@ -25,6 +25,7 @@ import net.minecraft.world.level.block.state.properties.*;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -193,8 +194,13 @@ public class SwingGateBlock extends FenceGateBlock {
         BlockPos origin = origin(state, pos);
         boolean opening = !state.getValue(OPEN);
 
-        if (!swing(level, origin, state, player, opening)) {
+        BlockPos blocker = swing(level, origin, state, player, opening);
+        if (blocker != null) {
             level.playSound(player, pos, state.getSoundType(level, pos, player).getHitSound(), SoundSource.BLOCKS, 1.0F, 1.0F);
+            if (!level.isClientSide) {
+                player.displayClientMessage(Component.translatable("message.onthefence.gate_blocked",
+                        level.getBlockState(blocker).getBlock().getName()), true);
+            }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
 
@@ -214,17 +220,18 @@ public class SwingGateBlock extends FenceGateBlock {
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
-    // opens or closes one gate, swinging away from the player; false if something is in the way
-    private boolean swing(Level level, BlockPos origin, BlockState state, Player player, boolean opening) {
+    @Nullable
+    private BlockPos swing(Level level, BlockPos origin, BlockState state, Player player, boolean opening) {
         boolean back = state.getValue(SWUNG_BACK);
         if (opening) {
             Direction facing = state.getValue(FACING);
             Vec3 offset = player.position().subtract(Vec3.atCenterOf(origin));
             back = offset.x * facing.getStepX() + offset.z * facing.getStepZ() > 0;
-            if (!canSwing(level, origin, state, back)) return false;
+            BlockPos blocker = blockedAt(level, origin, state, back);
+            if (blocker != null) return blocker;
         }
         setAll(level, origin, state, opening, state.getValue(POWERED), back);
-        return true;
+        return null;
     }
 
     @Nullable
@@ -254,7 +261,7 @@ public class SwingGateBlock extends FenceGateBlock {
 
         boolean open = state.getValue(OPEN);
         boolean back = state.getValue(SWUNG_BACK);
-        if (powered != open && (!powered || canSwing(level, origin, state, back))) {
+        if (powered != open && (!powered || blockedAt(level, origin, state, back) == null)) {
             open = powered;
             level.playSound(null, pos, open ? openSound : closeSound, SoundSource.BLOCKS, 1.0F, level.getRandom().nextFloat() * 0.1F + 0.9F);
             level.gameEvent(null, open ? GameEvent.BLOCK_OPEN : GameEvent.BLOCK_CLOSE, pos);
@@ -277,7 +284,8 @@ public class SwingGateBlock extends FenceGateBlock {
     }
 
     // move bitch. get out the way
-    private static boolean canSwing(Level level, BlockPos origin, BlockState state, boolean back) {
+    @Nullable
+    private static BlockPos blockedAt(Level level, BlockPos origin, BlockState state, boolean back) {
         Direction facing = state.getValue(FACING);
         Direction out = back ? facing.getOpposite() : facing;
         Direction along = along(state);
@@ -285,22 +293,26 @@ public class SwingGateBlock extends FenceGateBlock {
 
         int firstColumn = Math.floorDiv((int) Math.floor(layout.leafStart()), 16);
         int lastColumn = Math.floorDiv((int) Math.ceil(layout.leafEnd()) - 1, 16);
-        // open, the leaf reaches leafLength - 10 px past the gate's own block
-        int rows = Math.max(1, (int) Math.ceil((layout.leafLength() - 10) / 16.0));
+        // open, the leaf reaches leafLength - 9 px past the gate's own block
+        int rows = Math.max(1, (int) Math.ceil((layout.leafLength() - 9) / 16.0));
 
         for (int column = firstColumn; column <= lastColumn; column++) {
             for (int row = 1; row <= rows; row++) {
                 BlockPos lower = origin.relative(along, column).relative(out, row);
-                if (blocksSwing(level, lower, false) || blocksSwing(level, lower.above(), true)) return false;
+                if (blocksSwing(level, lower, false)) return lower;
+                if (blocksSwing(level, lower.above(), true)) return lower.above();
             }
         }
-        return true;
+        return null;
     }
+
+    // prevent carpet/low snow from blocking gate
+    private static final VoxelShape LOWER_SWING = Block.box(0, 4, 0, 16, 16, 16);
+    private static final VoxelShape UPPER_SWING = Block.box(0, 0, 0, 16, 8, 16);
 
     private static boolean blocksSwing(Level level, BlockPos pos, boolean upper) {
         VoxelShape shape = level.getBlockState(pos).getCollisionShape(level, pos);
-        if (shape.isEmpty()) return false;
-        return !upper || shape.min(Direction.Axis.Y) < 0.5;
+        return Shapes.joinIsNotEmpty(shape, upper ? UPPER_SWING : LOWER_SWING, BooleanOp.AND);
     }
 
     // -- shapes --
