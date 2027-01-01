@@ -16,6 +16,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.client.event.ModelEvent;
+import net.minecraftforge.client.event.RegisterColorHandlersEvent;
 import net.minecraftforge.client.model.data.ModelData;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
@@ -25,6 +26,17 @@ import java.util.List;
 import java.util.Map;
 
 public class SwingGateModels {
+
+    private static volatile int goldTint = 0xFFFFFF;
+
+    public static void onBlockColors(RegisterColorHandlersEvent.Block event) {
+        Block gold = ForgeRegistries.BLOCKS.getValue(OTFBlocks.GOLD_SWING_GATE);
+        event.register((state, level, pos, tintIndex) -> tintIndex == 0 ? goldTint : -1, gold);
+    }
+
+    public static void onItemColors(RegisterColorHandlersEvent.Item event) {
+        event.register((stack, tintIndex) -> tintIndex == 0 ? goldTint : -1, ForgeRegistries.ITEMS.getValue(OTFBlocks.GOLD_SWING_GATE));
+    }
 
     public static void onModifyBakingResult(ModelEvent.ModifyBakingResult event) {
         Map<ResourceLocation, BakedModel> models = event.getModels();
@@ -41,13 +53,17 @@ public class SwingGateModels {
     private static SwingGateBakedModel.Textures textures(Map<ResourceLocation, BakedModel> models, SwingGateBlock gate) {
         if ("gold".equals(gate.getMetalName())) {
             TextureAtlasSprite gold = sprite(models, Blocks.GOLD_BLOCK);
-            return new SwingGateBakedModel.Textures(sprite(models, Blocks.POLISHED_BLACKSTONE_BRICKS), gold, gold, gold);
+            // Supplementaries' gold bars if it's installed, otherwise iron bars tinted like the gold block
+            TextureAtlasSprite goldBars = sprite(models, new ResourceLocation("supplementaries", "gold_bars"));
+            if (goldBars == null) goldTint = averageColour(gold);
+            return new SwingGateBakedModel.Textures(sprite(models, Blocks.POLISHED_BLACKSTONE_BRICKS), gold, gold, gold,
+                    goldBars != null ? goldBars : sprite(models, Blocks.IRON_BARS), goldBars == null);
         }
         if (gate.getBaseGate() == null) {
             TextureAtlasSprite iron = sprite(models, Blocks.IRON_BLOCK);
-            return new SwingGateBakedModel.Textures(sprite(models, Blocks.STONE_BRICKS), iron, iron, iron);
+            return new SwingGateBakedModel.Textures(sprite(models, Blocks.STONE_BRICKS), iron, iron, iron,
+                    sprite(models, Blocks.IRON_BARS), false);
         }
-
         // oak_fence_gate -> oak_planks, oak_log
         Block baseGate = gate.getBaseGate();
         ResourceLocation gateId = ForgeRegistries.BLOCKS.getKey(baseGate);
@@ -61,7 +77,7 @@ public class SwingGateModels {
         if (log == null) log = find(gateId.getNamespace(), wood + "_block");
         TextureAtlasSprite logSprite = log != null ? sprite(models, log) : planksSprite;
 
-        return new SwingGateBakedModel.Textures(planksSprite, logSprite, planksSprite, planksSprite);
+        return new SwingGateBakedModel.Textures(planksSprite, logSprite, planksSprite, planksSprite, null, false);
     }
 
     // the matching fence's post
@@ -95,5 +111,37 @@ public class SwingGateModels {
         BakedModel model = models.get(BlockModelShaper.stateToModelLocation(block.defaultBlockState()));
         if (model == null) model = models.get(ModelBakery.MISSING_MODEL_LOCATION);
         return model.getParticleIcon(ModelData.EMPTY);
+    }
+
+
+    // a block's texture by its id, if that block exists
+    @Nullable
+    private static TextureAtlasSprite sprite(Map<ResourceLocation, BakedModel> models, ResourceLocation blockId) {
+        Block block = find(blockId.getNamespace(), blockId.getPath());
+        return block == null ? null : sprite(models, block);
+    }
+
+    // average colour of the opaque pixels, brightened so its strongest channel is full
+    private static int averageColour(TextureAtlasSprite sprite) {
+        long red = 0, green = 0, blue = 0, count = 0;
+        for (int x = 0; x < sprite.contents().width(); x++) {
+            for (int y = 0; y < sprite.contents().height(); y++) {
+                int pixel = sprite.getPixelRGBA(0, x, y);
+                if ((pixel >>> 24) < 128) continue;
+                red += pixel & 0xFF;
+                green += (pixel >> 8) & 0xFF;
+                blue += (pixel >> 16) & 0xFF;
+                count++;
+            }
+        }
+        if (count == 0) return 0xFFFFFF;
+
+        double strongest = Math.max(red, Math.max(green, blue)) / (double) count;
+        if (strongest <= 0) return 0xFFFFFF;
+        double scale = 255.0 / strongest;
+        int r = (int) Math.min(255, red / (double) count * scale);
+        int g = (int) Math.min(255, green / (double) count * scale);
+        int b = (int) Math.min(255, blue / (double) count * scale);
+        return (r << 16) | (g << 8) | b;
     }
 }

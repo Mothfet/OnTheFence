@@ -4,6 +4,7 @@ import com.mothfet.onthefence.registry.OTFBlocks;
 import com.mothfet.onthefence.registry.OTFTags;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.*;
@@ -29,6 +30,18 @@ public final class TagCopier {
                     : ForgeRegistries.BLOCKS.getKey(halfFence.getBaseFence());
             lookup.apply(originalId).ifPresent(original -> originalToHalf.put(original, half.get()));
         });
+
+        OTFBlocks.getSwingGates().forEach((gateId, swingGate) -> {
+            Optional<? extends T> ours = lookup.apply(gateId);
+            Block baseGate = swingGate.getBaseGate();
+            if (ours.isEmpty() || baseGate == null) return;
+            if (items && baseGate.asItem() == Items.AIR) return;
+            ResourceLocation baseId = items
+                    ? ForgeRegistries.ITEMS.getKey(baseGate.asItem())
+                    : ForgeRegistries.BLOCKS.getKey(baseGate);
+            lookup.apply(baseId).ifPresent(original -> originalToHalf.put(original, ours.get()));
+        });
+
         if (allHalfFences.isEmpty()) return;
 
         tags.replaceAll((tagId, members) -> {
@@ -44,11 +57,26 @@ public final class TagCopier {
         });
 
         if (!items) {
+            addTo(tags, lookup, "mineable/pickaxe", OTFBlocks.IRON_SWING_GATE, OTFBlocks.GOLD_SWING_GATE);
+            addTo(tags, lookup, "needs_stone_tool", OTFBlocks.IRON_SWING_GATE);
+            addTo(tags, lookup, "needs_iron_tool", OTFBlocks.GOLD_SWING_GATE);
+
             tags.merge(OTFTags.HALF_FENCES.location(), allHalfFences, (existing, added) -> {
                 List<T> combined = new ArrayList<>(existing);
                 combined.addAll(added);
                 return combined;
             });
         }
+    }
+
+    private static <T> void addTo(Map<ResourceLocation, Collection<T>> tags, Function<ResourceLocation, Optional<? extends T>> lookup,
+                                  String vanillaTag, ResourceLocation... ids) {
+        List<T> added = new ArrayList<>();
+        for (ResourceLocation id : ids) lookup.apply(id).ifPresent(added::add);
+        tags.merge(new ResourceLocation(vanillaTag), added, (existing, more) -> {
+            List<T> combined = new ArrayList<>(existing);
+            combined.addAll(more);
+            return combined;
+        });
     }
 }

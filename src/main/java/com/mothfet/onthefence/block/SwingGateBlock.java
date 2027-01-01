@@ -18,6 +18,7 @@ import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.*;
@@ -170,6 +171,22 @@ public class SwingGateBlock extends FenceGateBlock {
         return state;
     }
 
+    @Override
+    public void playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+        if (!level.isClientSide) {
+            BlockPos origin = origin(state, pos);
+            BlockState originState = level.getBlockState(origin);
+            if (!origin.equals(pos) && originState.is(this)) {
+                if (!player.isCreative() && player.hasCorrectToolForDrops(originState)) {
+                    dropResources(originState, level, origin, null, player, player.getMainHandItem());
+                }
+                level.setBlock(origin, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS);
+                level.levelEvent(player, LevelEvent.PARTICLES_DESTROY_BLOCK, origin, Block.getId(originState));
+            }
+        }
+        super.playerWillDestroy(level, pos, state, player);
+    }
+
     // -- opening --
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
@@ -210,7 +227,6 @@ public class SwingGateBlock extends FenceGateBlock {
         return true;
     }
 
-    // the lower hinge block of a gate whose latch meets this one's, in line
     @Nullable
     private static BlockPos partner(Level level, BlockPos origin, BlockState state) {
         Direction along = along(state);
@@ -295,7 +311,25 @@ public class SwingGateBlock extends FenceGateBlock {
 
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return gateShape(state, level, pos, 17);
+        return outlineShape(state, level, pos);
+    }
+    private static VoxelShape outlineShape(BlockState state, BlockGetter level, BlockPos pos) {
+        SwingGateLayout layout = SwingGateLayout.of(level, state, pos);
+        double start = layout.leafStart();
+        double length = layout.leafLength();
+
+        VoxelShape shape = Shapes.empty();
+        if (layout.hingePost()) shape = Shapes.or(shape, toBlock(state, 0, 4, 6, 10, 0, 24, false));
+        if (layout.latchPost()) shape = Shapes.or(shape, toBlock(state, 28, 32, 6, 10, 0, 24, false));
+
+        if (!state.getValue(OPEN)) {
+            shape = Shapes.or(shape, toBlock(state, start, layout.leafEnd(), 7, 9, 4, 17, false));
+        } else if (state.getValue(SWUNG_BACK)) {
+            shape = Shapes.or(shape, toBlock(state, start, start + 2, 9 - length, 9, 4, 17, false));
+        } else {
+            shape = Shapes.or(shape, toBlock(state, start, start + 2, 7, 7 + length, 4, 17, false));
+        }
+        return shape;
     }
 
     @Override
@@ -323,15 +357,21 @@ public class SwingGateBlock extends FenceGateBlock {
     }
 
     private static VoxelShape toBlock(BlockState state, double u0, double u1, double f0, double f1, double y0, double y1) {
+        return toBlock(state, u0, u1, f0, f1, y0, y1, true);
+    }
+
+    private static VoxelShape toBlock(BlockState state, double u0, double u1, double f0, double f1, double y0, double y1, boolean share) {
         int part = state.getValue(PART);
         boolean upper = state.getValue(HALF) == DoubleBlockHalf.UPPER;
         double bottom = upper ? 16 : 0;
 
-        u0 = Math.max(u0, part == 0 ? -16 : 16);
-        u1 = Math.min(u1, part == 0 ? 16 : 48);
-        y0 = Math.max(y0, bottom);
-        y1 = Math.min(y1, bottom + 16);
-        if (u0 >= u1 || y0 >= y1) return Shapes.empty();
+        if (share) {
+            u0 = Math.max(u0, part == 0 ? -16 : 16);
+            u1 = Math.min(u1, part == 0 ? 16 : 48);
+            y0 = Math.max(y0, bottom);
+            y1 = Math.min(y1, bottom + 16);
+            if (u0 >= u1 || y0 >= y1) return Shapes.empty();
+        }
 
         u0 -= part * 16;
         u1 -= part * 16;

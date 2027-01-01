@@ -3,6 +3,7 @@ package com.mothfet.onthefence.resources;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mothfet.onthefence.OnTheFence;
+import com.mothfet.onthefence.block.SwingGateLayout;
 import com.mothfet.onthefence.registry.OTFBlocks;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Items;
@@ -139,6 +140,7 @@ public final class HalfFenceContent {
                         """.formatted(id, fenceItem));
             }
         });
+        SwingGateContent.addServerFiles(files);
         return files;
     }
 

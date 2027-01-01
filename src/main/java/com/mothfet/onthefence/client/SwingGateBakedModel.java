@@ -16,6 +16,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraftforge.client.ChunkRenderTypeSet;
 import net.minecraftforge.client.model.IDynamicBakedModel;
 import net.minecraftforge.client.model.IQuadTransformer;
 import net.minecraftforge.client.model.data.ModelData;
@@ -32,13 +33,17 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class SwingGateBakedModel implements IDynamicBakedModel {
 
-    // post: own posts; frame: top, bottom and stiles; rail: rails
-    public record Textures(TextureAtlasSprite post, TextureAtlasSprite frame, TextureAtlasSprite rail, TextureAtlasSprite particle) {
+    // post: own posts; frame: top, bottom and stiles; rail: rails; panel: metal gates' bars, tinted when tintPanel
+    public record Textures(TextureAtlasSprite post, TextureAtlasSprite frame, TextureAtlasSprite rail, TextureAtlasSprite particle,
+                           @Nullable TextureAtlasSprite panel, boolean tintPanel) {
     }
 
     private static final ModelProperty<SwingGateLayout> LAYOUT = new ModelProperty<>();
     private static final SwingGateLayout ALONE = new SwingGateLayout(SwingGateLayout.OWN_POST, SwingGateLayout.OWN_POST);
     private static final double EPSILON = 1.0E-4;
+    // metal gates' panels have see-through gaps, like iron bars
+    private static final ChunkRenderTypeSet SOLID = ChunkRenderTypeSet.of(RenderType.solid());
+    private static final ChunkRenderTypeSet CUTOUT = ChunkRenderTypeSet.of(RenderType.cutoutMipped());
 
     private static final ItemTransforms TRANSFORMS = new ItemTransforms(
             transform(75, 45, 0, 0, 2.5, 0, 0.2F),
@@ -79,10 +84,17 @@ public class SwingGateBakedModel implements IDynamicBakedModel {
                                              @NotNull ModelData data, @Nullable RenderType renderType) {
         if (side != null) return List.of();
         if (state == null) return itemQuads();
+        if (renderType != null && renderType != (metal ? RenderType.cutoutMipped() : RenderType.solid())) return List.of();
 
         SwingGateLayout layout = data.get(LAYOUT);
         Key key = new Key(state, layout == null ? ALONE : layout);
         return cache.computeIfAbsent(key, k -> blockQuads(k.state(), k.layout()));
+    }
+
+
+    @Override
+    public @NotNull ChunkRenderTypeSet getRenderTypes(@NotNull BlockState state, @NotNull RandomSource rand, @NotNull ModelData data) {
+        return metal ? CUTOUT : SOLID;
     }
 
     private List<BakedQuad> blockQuads(BlockState state, SwingGateLayout layout) {
@@ -92,7 +104,7 @@ public class SwingGateBakedModel implements IDynamicBakedModel {
         double uMin = part == 0 ? -16 : 16;
 
         List<BakedQuad> quads = new ArrayList<>();
-        for (Piece piece : pieces(layout)) {
+        for (Piece piece : pieces(layout, state.getValue(SwingGateBlock.OPEN), state.getValue(SwingGateBlock.SWUNG_BACK))) {
             emit(piece, placement, uMin, uMin + 32, bottom, bottom + 16, quads);
         }
         fencePosts(quads, layout, placement, part == 0, part == 1, bottom == 0, bottom == 16);
@@ -103,7 +115,7 @@ public class SwingGateBakedModel implements IDynamicBakedModel {
         if (itemQuads == null) {
             Placement placement = new Placement(Direction.EAST, Direction.SOUTH, 8, 4);
             List<BakedQuad> quads = new ArrayList<>();
-            for (Piece piece : pieces(ALONE)) {
+            for (Piece piece : pieces(ALONE, false, false)) {
                 emit(piece, placement, -1000, 1000, -1000, 1000, quads);
             }
             fencePosts(quads, ALONE, placement, true, true, true, true);
@@ -113,39 +125,74 @@ public class SwingGateBakedModel implements IDynamicBakedModel {
     }
 
     // -- gate pieces --
-    private record Piece(double u0, double u1, double f0, double f1, double y0, double y1, TextureAtlasSprite sprite, boolean grainAlong) {
+    private record Piece(double u0, double u1, double f0, double f1, double y0, double y1, TextureAtlasSprite sprite, boolean grainAlong,
+                         int tint, double vTop, boolean swung) {
+        Piece(double u0, double u1, double f0, double f1, double y0, double y1, TextureAtlasSprite sprite, boolean grainAlong) {
+            this(u0, u1, f0, f1, y0, y1, sprite, grainAlong, -1, Double.NaN, false);
+        }
+
+        Piece(double u0, double u1, double f0, double f1, double y0, double y1, TextureAtlasSprite sprite, boolean grainAlong,
+              int tint, double vTop) {
+            this(u0, u1, f0, f1, y0, y1, sprite, grainAlong, tint, vTop, false);
+        }
     }
 
-    private List<Piece> pieces(SwingGateLayout layout) {
+    private List<Piece> pieces(SwingGateLayout layout, boolean open, boolean back) {
         double start = layout.leafStart();
         double end = layout.leafEnd();
-        List<Piece> pieces = new ArrayList<>();
+        List<Piece> leaf = new ArrayList<>();
 
+        // frame: grain along the top and bottom, up the stiles
+        leaf.add(new Piece(start, end, 7, 9, 16, 17, textures.frame(), true));
+        leaf.add(new Piece(start, end, 7, 9, 4, 5, textures.frame(), true));
+        leaf.add(new Piece(start, start + 2, 7, 9, 5, 16, textures.frame(), false));
+        leaf.add(new Piece(end - 2, end, 7, 9, 5, 16, textures.frame(), false));
+
+        if (metal) {
+            leaf.add(new Piece(start + 2, end - 2, 7.5, 8.5, 5.5, 6.5, textures.rail(), false));
+            leaf.add(new Piece(start + 2, end - 2, 7.5, 8.5, 14.5, 15.5, textures.rail(), false));
+            // flat, in the middle of the leaf: the middle 8px of the bars texture fills the gap between the rails
+            if (textures.panel() != null) {
+                leaf.add(new Piece(start + 2, end - 2, 8, 8, 6.5, 14.5, textures.panel(), false,
+                        textures.tintPanel() ? 0 : -1, 18.5));
+            }
+        } else {
+            // inner stile a quarter of the way along
+            double inner = start + layout.leafLength() / 4;
+            leaf.add(new Piece(inner, inner + 2, 7, 9, 5, 16, textures.frame(), false));
+            leaf.add(new Piece(start + 2, end - 2, 7.5, 8.5, 5.5, 8, textures.rail(), false));
+            leaf.add(new Piece(start + 2, end - 2, 7.5, 8.5, 9, 11.5, textures.rail(), false));
+            leaf.add(new Piece(start + 2, end - 2, 7.5, 8.5, 12.5, 13.5, textures.rail(), false));
+            leaf.add(new Piece(start + 2, end - 2, 7.5, 8.5, 14.5, 15.5, textures.rail(), false));
+        }
+
+        List<Piece> pieces = new ArrayList<>();
         // plain posts only when there's no fence post to borrow
         if (fencePost == null) {
             if (layout.hingePost()) pieces.add(new Piece(0, 4, 6, 10, 0, 24, textures.post(), false));
             if (layout.latchPost()) pieces.add(new Piece(28, 32, 6, 10, 0, 24, textures.post(), false));
         }
-
-        // frame
-        pieces.add(new Piece(start, end, 7, 9, 16, 17, textures.frame(), true));
-        pieces.add(new Piece(start, end, 7, 9, 4, 5, textures.frame(), true));
-        pieces.add(new Piece(start, start + 2, 7, 9, 5, 16, textures.frame(), false));
-        pieces.add(new Piece(end - 2, end, 7, 9, 5, 16, textures.frame(), false));
-
-        if (metal) {
-            pieces.add(new Piece(start + 2, end - 2, 7.5, 8.5, 5.5, 6.5, textures.rail(), false));
-            pieces.add(new Piece(start + 2, end - 2, 7.5, 8.5, 14.5, 15.5, textures.rail(), false));
-        } else {
-            // inner stile
-            double inner = start + layout.leafLength() / 4;
-            pieces.add(new Piece(inner, inner + 2, 7, 9, 5, 16, textures.frame(), false));
-            pieces.add(new Piece(start + 2, end - 2, 7.5, 8.5, 5.5, 8, textures.rail(), false));
-            pieces.add(new Piece(start + 2, end - 2, 7.5, 8.5, 9, 11.5, textures.rail(), false));
-            pieces.add(new Piece(start + 2, end - 2, 7.5, 8.5, 12.5, 13.5, textures.rail(), false));
-            pieces.add(new Piece(start + 2, end - 2, 7.5, 8.5, 14.5, 15.5, textures.rail(), false));
+        for (Piece piece : leaf) {
+            pieces.add(open ? swung(piece, start, back) : piece);
         }
         return pieces;
+    }
+
+    // turned 90 degrees about the hinge end, out to the side it swung to; the same turn as the open shapes
+    private static Piece swung(Piece piece, double start, boolean back) {
+        double u0, u1, f0, f1;
+        if (back) {
+            u0 = start + (9 - piece.f1());
+            u1 = start + (9 - piece.f0());
+            f0 = 9 - (piece.u1() - start);
+            f1 = 9 - (piece.u0() - start);
+        } else {
+            u0 = start + (piece.f0() - 7);
+            u1 = start + (piece.f1() - 7);
+            f0 = 7 + (piece.u0() - start);
+            f1 = 7 + (piece.u1() - start);
+        }
+        return new Piece(u0, u1, f0, f1, piece.y0(), piece.y1(), piece.sprite(), piece.grainAlong(), piece.tint(), piece.vTop(), true);
     }
 
 
@@ -228,7 +275,8 @@ public class SwingGateBakedModel implements IDynamicBakedModel {
         double u1 = Math.min(piece.u1(), uMax);
         double y0 = Math.max(piece.y0(), yMin);
         double y1 = Math.min(piece.y1(), yMax);
-        if (u1 - u0 < EPSILON || y1 - y0 < EPSILON) return;
+        boolean flatInU = piece.u1() - piece.u0() < EPSILON;
+        if ((flatInU ? u1 < u0 - EPSILON : u1 - u0 < EPSILON) || y1 - y0 < EPSILON) return;
         double f0 = piece.f0();
         double f1 = piece.f1();
 
@@ -267,7 +315,7 @@ public class SwingGateBakedModel implements IDynamicBakedModel {
         QuadBakingVertexConsumer.Buffered baker = new QuadBakingVertexConsumer.Buffered();
         baker.setSprite(piece.sprite());
         baker.setDirection(direction);
-        baker.setTintIndex(-1);
+        baker.setTintIndex(piece.tint());
         baker.setShade(true);
         Vec3i normal = direction.getNormal();
 
@@ -277,9 +325,17 @@ public class SwingGateBakedModel implements IDynamicBakedModel {
             double t = vertical ? gate[2] : gate[1];
             double ls = clamp(s - tileS);
             double lt = clamp(t - tileT);
+            if (!vertical && piece.swung()) {
+                double swap = ls;
+                ls = lt;
+                lt = swap;
+            }
             double texU;
             double texV;
-            if (vertical) {
+            if (vertical && !Double.isNaN(piece.vTop())) {
+                texU = ls;
+                texV = clamp(piece.vTop() - t);
+            } else if (vertical) {
                 texU = piece.grainAlong() ? 16 - lt : ls;
                 texV = piece.grainAlong() ? ls : 16 - lt;
             } else {

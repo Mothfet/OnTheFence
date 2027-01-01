@@ -30,6 +30,8 @@ public class OnTheFence {
         if (FMLEnvironment.dist == Dist.CLIENT) {
             modEventBus.addListener(EventPriority.LOWEST, HalfFenceModels::onModifyBakingResult);
             modEventBus.addListener(SwingGateModels::onModifyBakingResult);
+            modEventBus.addListener(SwingGateModels::onBlockColors);
+            modEventBus.addListener(SwingGateModels::onItemColors);
         }
     }
 }
